@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TRACE - Bill Book Reco</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#1D5741">
+<meta name="color-scheme" content="light">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="images/icon-192.png">
+<style>
+:root{
+  --bg:#F3F5F1; --card:#fff; --ink:#18231E; --mute:#5F6D66; --line:#DDE3DC;
+  --green:#1D5741; --green2:#E3EEE8; --stamp:#A8321F;
+  --gold:#8A6400; --gold2:#FBF1D8; --blue:#235F97; --blue2:#E4EEF8;
+  --bad:#A8321F; --bad2:#FBE9E5; --pre:#FFF6CF;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 Roboto,system-ui,"Segoe UI",sans-serif;overscroll-behavior:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;text-align:inherit}
+button:focus-visible,.card:focus-visible{outline:3px solid #7DB39B;outline-offset:2px}
+h1,h2,h3,p{margin:0}
+.app{height:100dvh;display:flex;flex-direction:column;max-width:640px;margin:auto}
+/* top */
+.top{background:var(--green);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;flex:none}
+.top h1{font-size:20px;font-weight:600}
+.top p{font-size:13px;color:#C9DED4;margin-top:1px}
+.prog{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}
+.prog div{font-size:12.5px;color:#DCEBE4}
+.prog b{font-weight:600;color:#fff;float:right;font-variant-numeric:tabular-nums}
+.bar{display:block;height:5px;border-radius:3px;background:rgba(255,255,255,.2);margin-top:5px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px;background:#EBC04B}
+.bar.a i{background:#8EC1F0}
+.page{flex:1;min-height:0;overflow-y:auto;padding:12px 14px 24px}
+.tools{background:var(--bg);flex:none;padding:10px 14px 0}
+.search{width:100%;height:46px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 14px;font-size:16px;outline:none}
+.search:focus,.f input:focus{border-color:var(--green);box-shadow:0 0 0 3px #cfe3d9}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:36px;padding:0 14px;border-radius:18px;background:#fff;border:1px solid var(--line);font-size:14px;white-space:nowrap}
+.chip.on{background:var(--green);border-color:var(--green);color:#fff}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:#E3E8E1;border-radius:12px;padding:3px}
+.seg button{height:42px;border-radius:10px;text-align:center;font-weight:500;color:var(--mute)}
+.seg .on{background:#fff;color:var(--gold)} .seg .on.a{color:var(--blue)}
+/* bottom nav */
+.nav{flex:none;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:#fff;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.nav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--mute);min-height:48px;justify-content:center;position:relative}
+.nav .on{color:var(--green);font-weight:600}
+.nav svg,.ic{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav .add{background:var(--green);color:#fff;width:54px;height:54px;border-radius:17px;margin:auto}
+.nav .add svg{width:27px;height:27px;stroke-width:2.2}
+.nav em{position:absolute;top:1px;left:calc(50% + 7px);background:var(--stamp);color:#fff;font-style:normal;font-size:10.5px;line-height:16px;min-width:16px;padding:0 4px;border-radius:8px;text-align:center}
+/* bill card: stub + body, like a page of the bill book */
+.card{display:flex;width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:9px;overflow:hidden;min-height:74px}
+.stub{flex:none;width:62px;border-right:2px dotted #C6CFC7;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.stub b{font-size:21px;line-height:1.15;color:var(--stamp);font-weight:600}
+.cb{flex:1;min-width:0;padding:9px 12px}
+.cb .r{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cb .p{font-weight:500}
+.cb .s{font-size:13.5px;color:var(--mute)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;font-size:12px;line-height:20px;padding:0 8px;border-radius:6px;background:#EBEEEA;color:var(--mute);white-space:nowrap}
+.tag.g{background:var(--gold2);color:var(--gold)} .tag.a{background:var(--blue2);color:var(--blue)} .tag.x{background:var(--bad2);color:var(--bad)}
+.tag.off{background:none;border:1px dashed #C6CFC7;line-height:18px}
+.off .p,.off .s{color:#87938C}
+.empty{text-align:center;color:var(--mute);padding:44px 24px}
+.empty b{display:block;color:var(--ink);font-size:17px;font-weight:600;margin-bottom:6px}
+.empty .btn{margin:18px auto 0}
+.note{font-size:13.5px;color:var(--mute)}
+/* buttons */
+.btn{min-height:46px;padding:0 16px;border-radius:11px;background:#fff;border:1px solid #CBD4CC;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+.btn.pri{background:var(--green);border-color:var(--green);color:#fff}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#fff}.btn.blue{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.bad{color:var(--bad)} .btn.w{width:100%} .btn:disabled{opacity:.4}
+.btn:active,.card:active,.chip:active,.li:active{filter:brightness(.95)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* banners */
+.ban{display:flex;align-items:center;gap:12px;background:#FFF3CF;color:#4F3A00;padding:10px 14px;font-size:14px;flex:none}
+.ban span{flex:1}.ban button{background:#4F3A00;color:#fff;border-radius:9px;padding:0 14px;height:38px;font-weight:500}
+.ban.up{background:#DDEBFA;color:#143D66}.ban.up button{background:#143D66}
+/* list rows */
+.box{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden}
+.box>h3{font-size:14px;font-weight:600;padding:14px 14px 4px}
+.box>.in{padding:6px 14px 14px}
+.li{display:flex;width:100%;align-items:center;gap:12px;padding:12px 14px;min-height:60px;border-top:1px solid #EDF0EC}
+.li:first-child{border-top:0}
+.li span{flex:1}.li small{display:block;color:var(--mute);font-size:13px}
+.li>b{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.li.z>b{color:#9AA69F;font-weight:400}
+.li input[type=checkbox]{width:22px;height:22px;accent-color:var(--green);flex:none}
+.step{display:flex;align-items:center;gap:6px}.step button{width:42px;height:42px;border:1px solid #CBD4CC;border-radius:10px;text-align:center;font-size:20px}.step b{min-width:26px;text-align:center}
+/* layers */
+.layer{position:fixed;inset:0;z-index:10;background:var(--bg);display:flex;flex-direction:column;max-width:640px;margin:auto}
+.lh{flex:none;display:flex;align-items:center;gap:6px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px 6px;background:var(--green);color:#fff}
+.lh h2{flex:1;font-size:18px;font-weight:600;min-width:0}
+.lh .back{width:44px;height:44px;display:grid;place-items:center}
+.lh .act{height:40px;padding:0 12px;border-radius:9px;background:rgba(255,255,255,.15);font-size:14px}
+.lb{flex:1;min-height:0;overflow-y:auto;padding:14px}
+.lf{flex:none;background:#fff;border-top:1px solid var(--line);padding:8px 14px calc(8px + env(safe-area-inset-bottom))}
+.lf .row{display:flex;gap:8px}.lf .row .pri{flex:1}
+.dlg{background:rgba(16,28,22,.5);justify-content:flex-end;max-width:none}
+.dlg>div{background:#fff;border-radius:18px 18px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));width:100%;max-width:640px;margin:0 auto;max-height:88dvh;overflow:auto}
+.dlg h2{font-size:18px;font-weight:600;margin-bottom:6px}.dlg p{color:var(--mute);white-space:pre-line;margin-bottom:16px}
+.dlg .btn{width:100%;margin-top:8px}
+/* form */
+.fg{display:grid;grid-template-columns:repeat(6,1fr);gap:11px 10px}
+.f{min-width:0}.f label{display:block;font-size:13px;color:var(--mute);margin:0 0 4px 2px}
+.f label b{color:var(--green);font-weight:500}.f label b.no{color:var(--bad)}
+.f input{width:100%;height:48px;border:1px solid #CBD4CC;border-radius:11px;background:#fff;padding:0 12px;font-size:17px;outline:none}
+.f input.pre{background:var(--pre)}.f input.err{border-color:var(--bad);box-shadow:0 0 0 3px var(--bad2)}
+.f input[readonly]{background:#ECEFEB}
+.dt{display:flex;gap:6px}.dt button{flex:none;width:48px;height:48px;border:1px solid #CBD4CC;border-radius:11px;background:#fff;text-align:center;font-size:22px}
+.wt{grid-column:span 6;display:flex;justify-content:space-between;align-items:center;height:44px;color:var(--green);font-weight:500;padding:0 2px}
+.sug{display:flex;gap:8px;overflow-x:auto;height:46px;align-items:center;scrollbar-width:none;margin-bottom:6px}
+.sug::-webkit-scrollbar{display:none}
+.sug .chip{background:var(--green2);border-color:#C4DBD0}
+.warn{background:var(--bad2);color:#7C2415;border-radius:11px;padding:10px 12px;font-size:14px;margin-top:10px;display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.warn span{flex:1 1 150px}.warn button{flex:none;background:#fff;border-radius:8px;height:38px;padding:0 12px;font-weight:500;color:#7C2415;border:1px solid #E7BEB5}
+/* bill view */
+.dets{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}
+.dets div{min-width:0;overflow-wrap:anywhere}.dets small{display:block;color:var(--mute);font-size:12.5px}
+.dets .wide{grid-column:span 2;font-size:17px;font-weight:500}
+.reg{background:#fff;border:1px solid var(--line);border-top:4px solid #C79A22;border-radius:14px;padding:12px 14px 14px;margin-top:12px}
+.reg.a{border-top-color:#3D7FBD}
+.reg h3{font-size:15px;font-weight:600;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.reg .btn+.two,.reg .note+.two,.reg .note+.btn{margin-top:8px}
+.warn button+button{margin-left:0}
+.cand{background:var(--green2);border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;gap:10px;align-items:center;font-size:14px}.cand span{flex:1}
+.vs{font-size:14px;color:var(--mute)}
+.mis{display:flex;flex-wrap:wrap;gap:8px;padding:6px 14px 14px}.mis .chip{border-style:dashed;color:var(--stamp);min-width:52px;text-align:center}
+#toast{position:fixed;left:14px;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:560px;margin:auto;background:#18231E;color:#fff;border-radius:12px;padding:6px 8px 6px 16px;min-height:48px;display:flex;align-items:center;gap:10px;z-index:99;opacity:0;visibility:hidden;transition:opacity .15s}
+#toast.low{bottom:calc(7px + env(safe-area-inset-bottom))}#toast.on{opacity:1;visibility:visible}#toast.err{background:#8B2817}
+#toast span{flex:1}#toast button{color:#F3CF6B;font-weight:600;height:40px;padding:0 12px}
+.logo{height:46px;max-width:190px;object-fit:contain;transition:filter .15s}.logo:hover,.logo:active{filter:brightness(.78)}
+a{color:var(--green)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top" id="top"></header>
+  <div id="bans"></div>
+  <div class="tools" id="tools"></div>
+  <main class="page" id="page"></main>
+  <nav class="nav" id="nav"></nav>
+</div>
+<div id="layers"></div>
+<div id="toast" role="status"></div>
+<input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<script>
+'use strict';
+/* TRACE - Transport Records And Consignment Entry. Weave Solutions, https://weavesolution.com/
+   All data stays in this phone (IndexedDB "trace_billbook"). Nothing is sent anywhere. */
+const VERSION = '2.0';
+const REMIND = 100;                       // Excel reminder after this many new bills / register entries
+const NOT_IN = 'NOT IN REGISTER';
+const KINDS = ['gaadi','aavak'];
+const KNAME = {gaadi:'Gaadi register', aavak:'Aavak-Jaavak'};
+
+/* ================================================= helpers */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const nv = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const last4 = n => (n.match(/(\d{4})$/)||[])[1] || null;
+const has = v => v !== null && v !== undefined && v !== '';
+const fnum = v => has(v) ? Number(v).toLocaleString('en-IN',{maximumFractionDigits:2}) : '';
+const raw = v => has(v) ? String(v) : '';
+const show = iso => iso ? iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4) : '';
+const shortD = iso => iso ? iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(2,4) : 'No date';
+const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const days = (a,b) => Math.round((Date.parse(a)-Date.parse(b))/864e5);
+const addDay = (iso,n) => new Date(Date.parse(iso)+n*864e5).toISOString().slice(0,10);
+const label = b => `${b.gutka ?? '?'}/${has(b.sno)?b.sno:'?'}`;
+const cancelled = b => /cancel/i.test(b.remark||'');
+const gnum = g => /^\d+(\.\d+)?$/.test(String(g??'')) ? +g : null;
+const cmpG = (a,b) => { const x=gnum(a), y=gnum(b); return x!==null&&y!==null ? x-y : x!==null ? -1 : y!==null ? 1 : String(a??'').localeCompare(String(b??'')); };
+const cmpBill = (a,b) => cmpG(a.gutka,b.gutka) || (a.sno??1e12)-(b.sno??1e12) || a.id-b.id;
+const plural = (n,w,ws) => `${fnum(n)} ${n===1?w:(ws||w+'s')}`;
+function parseNum(v){ const s=String(v??'').replace(/,/g,'').trim(); if(!s) return null; return /^-?(\d+\.?\d*|\.\d+)$/.test(s) ? +s : NaN; }
+function fmtVehicle(v){ v=String(v??'').trim(); const c=v.replace(/[\s\-.]/g,''); return /^[A-Za-z]{2}\d{1,2}[A-Za-z]{0,3}\d{1,4}$/.test(c)||/^\d{1,4}$/.test(c) ? c.toUpperCase() : v; }
+/* 5 = 5th of the same month, 511 = 05/11, 11126 = 01/11/2026 */
+function parseDate(s, ref){
+  s=String(s??'').trim(); if(!s) return null;
+  const rd = ref ? new Date(ref+'T00:00:00') : new Date(), RY=rd.getFullYear(), RM=rd.getMonth()+1, t=[];
+  if(/^\d+$/.test(s)){ const n=s.length, x=(a,b)=>+s.slice(a,b);
+    if(n<=2) t.push([+s,RM]); else if(n===3) t.push([x(0,1),x(1,3)],[x(0,2),x(2,3)]);
+    else if(n===4) t.push([x(0,2),x(2,4)],[x(0,1),x(1,2),x(2,4)]);
+    else if(n===5) t.push([x(0,1),x(1,3),x(3,5)],[x(0,2),x(2,3),x(3,5)]);
+    else if(n===6) t.push([x(0,2),x(2,4),x(4,6)]);
+    else if(n===7) t.push([x(0,1),x(1,3),x(3,7)],[x(0,2),x(2,3),x(3,7)]);
+    else if(n===8) t.push([x(0,2),x(2,4),x(4,8)]);
+  } else { const p=s.split(/[\s\-\/.]+/).filter(Boolean); if(p.length<=3&&p.every(v=>/^\d+$/.test(v))) t.push([+p[0],p[1]?+p[1]:RM,p[2]?+p[2]:undefined]); }
+  for(const [d,m,y] of t){ const Y = y===undefined?RY:y<100?2000+y:y, dt=new Date(Y,m-1,d);
+    if(Y>=2000&&Y<2100&&dt.getMonth()===m-1&&dt.getDate()===d) return `${Y}-${pad(m)}-${pad(d)}`; }
+  return undefined; // typed, but not a date
+}
+let toastT;
+function toast(msg, o={}){ const t=$('#toast'); t.innerHTML=`<span>${esc(msg)}</span>${o.undo?'<button>Undo</button>':''}`; t.className='on'+(LS.length?' low':'')+(o.err?' err':'');
+  if(o.undo) t.querySelector('button').onclick=()=>{ t.className=''; o.undo(); };
+  clearTimeout(toastT); toastT=setTimeout(()=>t.className='', o.undo?5000:o.err?4500:2200); }
+const IC = {
+  bills:'<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>',
+  regs:'<svg viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 10h4l4 3v3h-8z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>',
+  check:'<svg viewBox="0 0 24 24"><path d="M4 6l1.5 1.5L8 5M4 12.5L5.500 14 8 11.500M4 19l1.500 1.500L8 18M12 6.500h8M12 13h8M12 19.500h8"/></svg>',
+  more:'<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>',
+  add:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  back:'<svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+};
+
+/* ================================================= storage */
+const D = {bills:new Map(), gaadi:new Map(), aavak:new Map()};
+let M = {cnt:{bills:0,regs:0}, lastExcel:null, tol:2, prefill:true, weight:true, separate:{}, lastBill:null};
+let idb, cache = {};
+const chan = 'BroadcastChannel' in window ? new BroadcastChannel('trace_billbook') : null;
+const req = r => new Promise((ok,no)=>{ r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); });
+function openDB(){ return new Promise((ok,no)=>{ const r=indexedDB.open('trace_billbook',1);
+  r.onupgradeneeded=()=>{ for(const s of ['bills','gaadi','aavak','snaps']) r.result.createObjectStore(s,{keyPath:'id'}); r.result.createObjectStore('meta'); };
+  r.onsuccess=()=>{ r.result.onversionchange=()=>r.result.close(); ok(r.result); }; r.onerror=()=>no(r.error); }); }
+async function loadAll(){
+  const tx=idb.transaction(['bills','gaadi','aavak','meta']);
+  const [b,g,a,m]=await Promise.all([req(tx.objectStore('bills').getAll()),req(tx.objectStore('gaadi').getAll()),req(tx.objectStore('aavak').getAll()),req(tx.objectStore('meta').get('m'))]);
+  D.bills=new Map(b.map(x=>[x.id,x])); D.gaadi=new Map(g.map(x=>[x.id,x])); D.aavak=new Map(a.map(x=>[x.id,x]));
+  if(m) M={...M,...m}; cache={};
+}
+/* One all-or-nothing write. ops: {s:'bills',put:row} {s,del:id} {s,clear:1}; meta: changed settings */
+function write(ops, meta){ return new Promise((ok,no)=>{
+  const nm = meta ? {...M,...meta} : null; let tx;
+  const fail=e=>{ toast('NOT saved: '+((e&&e.message)||'phone storage problem'),{err:1}); no(e||new Error('not saved')); };
+  try{
+    tx=idb.transaction(['bills','gaadi','aavak','meta'],'readwrite',{durability:'strict'});
+    for(const o of ops){ const st=tx.objectStore(o.s); if(o.clear) st.clear(); else if(o.put) st.put(o.put); else st.delete(o.del); }
+    if(nm) tx.objectStore('meta').put(nm,'m');
+  }catch(e){ try{tx&&tx.abort()}catch(_){ } return fail(e); }
+  tx.onabort=()=>fail(tx.error);
+  tx.oncomplete=()=>{ for(const o of ops){ if(o.clear) D[o.s].clear(); else if(o.put) D[o.s].set(o.put.id,o.put); else D[o.s].delete(o.del); }
+    if(nm) M=nm; cache={}; chan&&chan.postMessage(1); ok(); };
+}); }
+const newId = s => { let m=0; for(const k of D[s].keys()) if(k>m) m=k; return m+1; };
+async function snapshot(why){
+  const data={bills:[...D.bills.values()],gaadi:[...D.gaadi.values()],aavak:[...D.aavak.values()]};
+  if(!data.bills.length&&!data.gaadi.length&&!data.aavak.length) return;
+  const tx=idb.transaction('snaps','readwrite'), st=tx.objectStore('snaps');
+  st.put({id:Date.now(),why,n:data.bills.length,data});
+  const keys=await req(st.getAllKeys()); for(const k of keys.slice(0,-5)) st.delete(k);
+  await new Promise((ok,no)=>{ tx.oncomplete=ok; tx.onabort=()=>no(tx.error); });
+}
+
+/* ================================================= derived data */
+const memo = (k,f) => cache[k] ??= f();
+const bills = () => memo('sorted',()=>[...D.bills.values()].sort(cmpBill));
+const linkOf = kind => memo('l'+kind,()=>{ const m=new Map(); for(const r of D[kind].values()) if(r.bill_id) m.set(r.bill_id,r); return m; });
+const byGutka = () => memo('byG',()=>{ const m=new Map(); for(const b of bills()){ const g=String(b.gutka??''); (m.get(g)||m.set(g,[]).get(g)).push(b); } return m; });
+const isPending = (b,kind) => !linkOf(kind).has(b.id) && !b['no_'+kind] && !cancelled(b);
+const pending = kind => memo('p'+kind,()=>bills().filter(b=>isPending(b,kind)).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||cmpBill(a,b)));
+const loose = kind => [...D[kind].values()].filter(r=>!r.bill_id).sort((a,b)=>b.id-a.id);
+function missing(){ return memo('miss',()=>{ const out=[]; for(const [g,l] of byGutka()){ const s=new Set(l.map(b=>b.sno)), mx=l.reduce((m,b)=>Math.max(m,b.sno||0),0), n=[];
+  for(let i=1;i<mx&&n.length<2000;i++) if(!s.has(i)) n.push(i); if(n.length) out.push([g,n]); } return out; }); }
+function ranges(a){ const p=[]; let s=null,q=null; for(const n of [...a,null]){ if(s===null){ s=q=n; } else if(n===q+1) q=n; else { p.push(s===q?`${s}`:`${s}-${q}`); s=q=n; } } return p.join(', '); }
+const rtext = r => [has(r.gutka)?label(r):'', r.gutka, raw(r.sno), show(r.date), r.vehicle, nv(r.vehicle), r.party, r.product, raw(r.bags), r.location, r.rst, r.remark].join(' ').toLowerCase();
+function filt(rows,q){ const t=q.toLowerCase().split(/\s+/).filter(Boolean); return t.length?rows.filter(r=>{ const s=rtext(r); return t.every(k=>s.includes(k)); }):rows; }
+
+/* autofill */
+const AC = () => memo('ac',()=>{ const o={};
+  for(const [f,tabs] of Object.entries({vehicle:['bills','gaadi','aavak'],party:['bills','gaadi','aavak'],product:['bills','gaadi','aavak'],location:['bills']})){ const m=new Map();
+    for(const t of tabs) for(const r of D[t].values()){ if(!has(r[f])) continue; const s=String(r[f]),k=s.toLowerCase(),e=m.get(k)||m.set(k,{n:0,c:{}}).get(k); e.n++; e.c[s]=(e.c[s]||0)+1; }
+    o[f]=[...m.values()].map(e=>({v:Object.entries(e.c).sort((a,b)=>b[1]-a[1])[0][0],n:e.n})).sort((a,b)=>b.n-a.n); }
+  return o; });
+const HIST = () => memo('hist',()=>{ const h={veh:{},prod:{},loc:{}}; const bump=(o,k,v)=>{ if(v){ const m=(o[k]??={}); m[v]=(m[v]||0)+1; } };
+  for(const t of ['aavak','gaadi','bills']) for(const r of D[t].values()){ const n=nv(r.vehicle), p=(r.party||'').toLowerCase().trim(); if(n&&r.party) h.veh[n]=r.party; if(p){ bump(h.prod,p,r.product); if(t==='bills') bump(h.loc,p,r.location); } }
+  return h; });
+const topOf = m => m ? Object.entries(m).sort((a,b)=>b[1]-a[1])[0][0] : null;
+function suggest(f,typed){ const isV=f==='vehicle', q=isV?nv(typed):typed.trim().toLowerCase(), l=AC()[f]||[]; if(!q) return l.slice(0,10).map(e=>e.v);
+  const out=[]; for(const e of l){ const t=isV?nv(e.v):e.v.toLowerCase(), i=t.indexOf(q); if(i<0||e.v===typed.trim()) continue; out.push({v:e.v,n:e.n,r:i===0||(isV&&i+q.length===t.length)?0:/[\s(\-/]/.test(t[i-1]||'')?1:2}); }
+  return out.sort((a,b)=>a.r-b.r||b.n-a.n).slice(0,10).map(e=>e.v); }
+
+/* ================================================= matching */
+function candScore(r,b){ const n=nv(r.vehicle), bn=nv(b.vehicle), l=last4(n); let s = n&&n===bn?0 : l&&last4(bn)===l?1 : 2;
+  const dd = r.date&&b.date ? Math.abs(days(r.date,b.date)) : M.tol+1; if(s<2&&r.date&&b.date&&dd>M.tol) s=2; return [s,dd,Math.abs((r.bags||0)-(b.bags||0))]; }
+const cmpS = (a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2];
+/* manual links stay; auto links are worked out again; entries the user unlinked wait for the user (hold) */
+function matchOps(kind){
+  const regs=[...D[kind].values()], fixed=new Set(regs.filter(r=>r.bill_id&&r.match==='manual').map(r=>r.bill_id));
+  const free=regs.filter(r=>!r.hold&&!(r.bill_id&&r.match==='manual')); if(!free.length) return [];
+  const map=new Map(); for(const b of D.bills.values()){ if(fixed.has(b.id)||b['no_'+kind]||cancelled(b)) continue; const n=nv(b.vehicle); if(!n) continue; const k=last4(n)||n; (map.get(k)||map.set(k,[]).get(k)).push(b); }
+  const pairs=[]; for(const r of free){ const n=nv(r.vehicle); if(!n) continue; for(const b of map.get(last4(n)||n)||[]){ const s=candScore(r,b); if(s[0]<2) pairs.push({s,r,b}); } }
+  pairs.sort((x,y)=>cmpS(x.s,y.s)||x.r.id-y.r.id); const ur=new Map(), ub=new Set();
+  for(const p of pairs){ if(ur.has(p.r.id)||ub.has(p.b.id)) continue; ur.set(p.r.id,[p.b.id,p.s[0]?'weak':'auto']); ub.add(p.b.id); }
+  const ops=[]; for(const r of free){ const [b,m]=ur.get(r.id)||[null,null]; if((r.bill_id??null)!==b||(r.match??null)!==m) ops.push({s:kind,put:{...r,bill_id:b,match:m}}); }
+  return ops;
+}
+async function rematch(){ const ops=KINDS.flatMap(matchOps); if(ops.length) await write(ops); return ops.length; }
+
+/* ================================================= checks on entries */
+const IX = () => memo('ix',()=>{ const rst=new Map(), l4=new Map(), vn=new Map(), pos=new Map();
+  for(const b of D.bills.values()){ if(cancelled(b)) continue; if(b.rst) (rst.get(b.rst)||rst.set(b.rst,[]).get(b.rst)).push(b); const n=nv(b.vehicle), l=last4(n); vn.set(n,(vn.get(n)||0)+1); if(l&&n.length>7) (l4.get(l)||l4.set(l,new Set()).get(l)).add(n); }
+  for(const l of byGutka().values()) l.forEach((b,i)=>pos.set(b.id,[l,i])); return {rst,l4,vn,pos}; });
+const REGNO = /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}$/;
+function issues(b){
+  if(cancelled(b)) return []; const o=[], x=IX(), add=(c,t,fix)=>{ const key=c+':'+[b.gross,b.tare,b.net,b.vehicle,b.rst,b.product,b.date,b.bags].join('|'); if(!(b.ok||[]).includes(key)) o.push({key,t,fix}); };
+  if(!b.vehicle&&!b.party) add('empty','No vehicle and no party');
+  if(has(b.gross)&&!has(b.tare)) add('tare','Tare is missing', has(b.net)&&b.gross>b.net?{tare:b.gross-b.net}:null);
+  if(!has(b.gross)&&has(b.tare)) add('gross','Gross is missing', has(b.net)?{gross:b.net+b.tare}:null);
+  if(has(b.gross)&&has(b.tare)){ if(b.tare>=b.gross) add('neg','Tare is not less than gross'); else if(has(b.net)&&b.net!==b.gross-b.tare) add('net',`Net should be ${fnum(b.gross-b.tare)}`,{net:b.gross-b.tare}); }
+  const n=nv(b.vehicle);
+  if(/^\d{1,3}$/.test(n)||(/^[A-Z]{2}\d/.test(n)&&!REGNO.test(n))) add('veh',`Vehicle no. ${b.vehicle} looks incomplete or wrong`);
+  else { const l=last4(n); if(l&&n.length>7) for(const m of x.l4.get(l)||[]) if(m!==n&&m.length===n.length&&[...m].filter((c,i)=>c!==n[i]).length===1&&(x.vn.get(m)||0)>=(x.vn.get(n)||0)){ add('sim',`Vehicle ${n} is very close to ${m}`,{vehicle:m}); break; } }
+  if(b.rst){ const d=(x.rst.get(b.rst)||[]).find(y=>y.id!==b.id&&(!b.date||!y.date||Math.abs(days(b.date,y.date))<=30)); if(d) add('rst',`RST ${b.rst} is also on bill ${label(d)}`); }
+  if(/^\d+$/.test(b.product||'')) add('prod',`Product is only a number (${b.product})`);
+  if(b.date){ if(days(b.date,isoOf(new Date()))>0) add('fut','Date is in the future');
+    let p=null; if(x.pos.has(b.id)){ const [l,i]=x.pos.get(b.id); for(let j=i-1;j>=0&&!p;j--) if(l[j].date&&l[j].sno!==b.sno) p=l[j]; } else for(const y of byGutka().get(String(b.gutka))||[]) if(y.date&&y.sno<b.sno) p=y;
+    if(p){ const d=days(b.date,p.date); if(d<0) add('ord',`Date is before bill ${label(p)} (${shortD(p.date)})`); else if(d>7) add('gap',`Date is ${d} days after bill ${label(p)}`); } }
+  if(b.net>0&&b.bags>=20){ const k=b.net/b.bags; if(k<25||k>60) add('kg',`${k.toFixed(1)} kg per bag is unusual`); }
+  return o;
+}
+const toCheck = () => memo('iss',()=>bills().map(b=>({b,i:issues(b)})).filter(x=>x.i.length));
+const bagDiff = () => memo('bd',()=>KINDS.flatMap(k=>[...linkOf(k)].map(([id,r])=>({kind:k,r,b:D.bills.get(id)}))).filter(p=>p.b&&has(p.r.bags)&&has(p.b.bags)&&p.r.bags!==p.b.bags));
+const weak = () => KINDS.flatMap(k=>[...D[k].values()].filter(r=>r.match==='weak').map(r=>({kind:k,r,b:D.bills.get(r.bill_id)})));
+/* similar names */
+function lev(a,b,max){ if(Math.abs(a.length-b.length)>max) return 99; let p=Array.from({length:b.length+1},(_,i)=>i); for(let i=1;i<=a.length;i++){ const c=[i]; let lo=i; for(let j=1;j<=b.length;j++){ c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); if(c[j]<lo) lo=c[j]; } if(lo>max) return 99; p=c; } return p[b.length]; }
+function similar(){ return memo('sim',()=>{ const out=[];
+  for(const f of ['party','product','location']){ const m=new Map(); for(const t of ['bills','gaadi','aavak']) for(const r of D[t].values()) if(r[f]) m.set(r[f],(m.get(r[f])||0)+1);
+    const l=[...m].map(([v,n])=>({v,n,k:v.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu,''),d:v.replace(/\D/g,'')+'|'+v.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(w=>w.length<3&&/\p{L}/u.test(w)).sort().join()})), used=new Set(); l.sort((a,b)=>b.n-a.n);
+    for(const a of l){ if(used.has(a)) continue; const g=[a]; for(const b of l){ if(b===a||used.has(b)||a.d!==b.d||a.k[0]!==b.k[0]) continue; const len=Math.min(a.k.length,b.k.length), max=len>=12?2:len>=6?1:0; if((a.k===b.k||(max&&lev(a.k,b.k,max)<=max))&&!M.separate[f+'|'+[a.v,b.v].sort().join('|')]) g.push(b); }
+      if(g.length>1){ g.forEach(x=>used.add(x)); out.push({f,g}); } } }
+  return out; }); }
+
+/* ================================================= layers (Android back button closes the top one) */
+const LS=[]; let closing=null;
+function openLayer(html,o={}){ const el=document.createElement('div'); el.className='layer '+(o.cls||''); el.innerHTML=html; $('#layers').append(el); const l={el,...o}; LS.push(l); history.pushState({d:LS.length},''); return l; }
+const back = () => new Promise(ok=>{ closing=ok; history.back(); });
+addEventListener('popstate',()=>{ const d=(history.state&&history.state.d)||0;
+  while(LS.length>d){ const l=LS[LS.length-1]; if(l.guard&&!closing&&!l.guard()){ history.pushState({d:LS.length},''); return; } LS.pop(); l.el.remove(); l.done&&l.done(); }
+  const c=closing; closing=null; if(LS.length){ const t=LS[LS.length-1]; t.draw&&t.draw(); } else render(); c&&c(); });
+const head = (t,act='') => `<div class="lh"><button class="back" data-a="back" aria-label="Back">${IC.back}</button><h2 class="el">${t}</h2>${act}</div>`;
+function ask(title,text,btns){ $('#toast').className=''; return new Promise(ok=>{ let v=null; const l=openLayer(`<div role="dialog"><h2>${esc(title)}</h2><p>${esc(text)}</p>${btns.map(([t,c],i)=>`<button class="btn ${c||''}" data-i="${i}">${esc(t)}</button>`).join('')}</div>`,{cls:'dlg',done:()=>ok(v)});
+  l.el.onclick=e=>{ const b=e.target.closest('[data-i]'); if(b){ v=+b.dataset.i; back(); } else if(e.target===l.el) back(); }; }); }
+
+/* ================================================= pages */
+const S={page:'bills',q:'',g:'',kind:'gaadi',view:'pending',rq:'',n:60};
+const billCard = (b,extra='') => { const c=cancelled(b);
+  const tg=(k,s,cl)=>{ const r=linkOf(k).get(b.id); return r?`<span class="tag ${cl}">${s} ✓</span>`:b['no_'+k]?`<span class="tag x">${s} ✗</span>`:`<span class="tag off">${s}</span>`; };
+  return `<button class="card ${c?'off':''}" data-a="bill" data-id="${b.id}"><span class="stub">${esc(b.gutka)}<b>${raw(b.sno)}</b></span><span class="cb">
+  <span class="r"><span class="el p">${esc(b.party||b.product||(c?'Cancelled':'No party'))}</span><span class="num s">${shortD(b.date)}</span></span>
+  <span class="r"><span class="el s">${esc([b.vehicle,b.product].filter(Boolean).join(' · ')||'—')}</span><span class="num">${has(b.bags)?plural(b.bags,'bag'):''}</span></span>
+  <span style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap">${c?'<span class="tag x">Cancelled</span>':tg('gaadi','Gaadi','g')+tg('aavak','Aavak','a')}${extra}</span></span></button>`; };
+const regCard = (k,r) => { const b=r.bill_id&&D.bills.get(r.bill_id); return `<button class="card" data-a="entry" data-kind="${k}" data-id="${r.id}"><span class="cb">
+  <span class="r"><span class="el p">${esc(r.party||'No party')}</span><span class="num s">${shortD(r.date)}</span></span>
+  <span class="r"><span class="el s">${esc([r.vehicle,r.product].filter(Boolean).join(' · ')||'—')}</span><span class="num">${has(r.bags)?plural(r.bags,'bag'):''}</span></span>
+  <span style="display:block;margin-top:5px"><span class="tag ${b?(k==='gaadi'?'g':'a'):'x'}">${b?'Bill '+esc(label(b)):'No bill linked'}</span></span></span></button>`; };
+function list(rows,fn,none){ const part=rows.slice(0,S.n); return rows.length ? part.map(fn).join('')+(rows.length>S.n?`<button class="btn w" data-a="more">Show more (${fnum(rows.length-S.n)} left)</button>`:'') : none; }
+function go(p){ S.page=p; S.n=60; render(); $('#page').scrollTop=0; }
+function render(){
+  const live=[...D.bills.values()].filter(b=>!cancelled(b)), P=S.page;
+  const done=k=>live.length-pending(k).length, pc=k=>live.length?done(k)/live.length*100:0;
+  const T={bills:['Bills',`${plural(D.bills.size,'bill')} entered`],regs:['Registers','Approve bills against the physical registers'],check:['Check','What still needs your attention'],more:['More','Excel, settings and about']}[P];
+  $('#top').innerHTML=`<h1>${T[0]}</h1><p>${T[1]}</p>${P==='bills'&&live.length?`<div class="prog"><div>Gaadi<b>${fnum(done('gaadi'))} / ${fnum(live.length)}</b><span class="bar"><i style="width:${pc('gaadi')}%"></i></span></div><div>Aavak<b>${fnum(done('aavak'))} / ${fnum(live.length)}</b><span class="bar a"><i style="width:${pc('aavak')}%"></i></span></div></div>`:''}`;
+  const att=toCheck().length+bagDiff().length+weak().length+loose('gaadi').length+loose('aavak').length;
+  $('#nav').innerHTML=[['bills','Bills'],['regs','Registers'],null,['check','Check'],['more','More']].map(x=>x?`<button data-a="go" data-p="${x[0]}" class="${P===x[0]?'on':''}">${IC[x[0]]}${x[1]}${x[0]==='check'&&att?`<em>${att>99?'99+':att}</em>`:''}</button>`:`<button class="add" data-a="new" aria-label="Add bill">${IC.add}</button>`).join('');
+  bans(); ({bills:pBills,regs:pRegs,check:pCheck,more:pMore})[P]();
+}
+function tools(html,key){ const t=$('#tools'); if(t.dataset.k!==key){ t.innerHTML=html; t.dataset.k=key; return true; } }
+function bans(){ const due=M.cnt.bills>=REMIND||M.cnt.regs>=REMIND;
+  $('#bans').innerHTML=(upd?`<div class="ban up"><span>A new version of TRACE is ready. Your data stays safe.</span><button data-a="upgrade">Upgrade</button></div>`:'')
+  +(due?`<div class="ban"><span>${M.cnt.bills>=REMIND?plural(M.cnt.bills,'new bill'):plural(M.cnt.regs,'register entry','register entries')} since the last Excel</span><button data-a="export">Download</button></div>`:''); }
+function pBills(){
+  const gs=[...byGutka().keys()].sort((a,b)=>cmpG(b,a)); if(S.g&&!gs.includes(S.g)) S.g='';
+  tools(gs.length?`<input class="search" id="q" type="search" placeholder="Search vehicle, party, 42/80" value="${esc(S.q)}"><div class="chips">${['',...gs].map(g=>`<button class="chip ${S.g===g?'on':''}" data-a="gut" data-g="${esc(g)}">${g?'Gutka '+esc(g):'All'}</button>`).join('')}</div>`:'', 'bills'+S.g+'~'+gs.join());
+  let rows=S.g?byGutka().get(S.g):bills(); rows=filt(rows.slice().reverse(),S.q);
+  $('#page').innerHTML=list(rows,b=>billCard(b), D.bills.size?`<div class="empty"><b>Nothing found</b>Try the last 4 digits of the vehicle or part of the party name.</div>`
+    :`<div class="empty"><b>Start here</b>Bring your old entries from the Excel made by the PC version, or tap + to enter the first bill.<br><button class="btn pri" data-a="import">Import Excel</button></div>`);
+}
+function pRegs(){
+  const k=S.kind, views=[['pending',`Pending ${fnum(pending(k).length)}`],['all',`Entries ${fnum(D[k].size)}`],['loose',`No bill ${fnum(loose(k).length)}`]];
+  tools(`<div class="seg">${KINDS.map(x=>`<button data-a="kind" data-k="${x}" class="${k===x?'on '+x[0]:''}">${KNAME[x]}</button>`).join('')}</div><input class="search" id="q" type="search" style="margin-top:10px" placeholder="Search this list" value="${esc(S.rq)}"><div class="chips">${views.map(v=>`<button class="chip ${S.view===v[0]?'on':''}" data-a="view" data-v="${v[0]}">${v[1]}</button>`).join('')}<button class="chip" data-a="newreg">+ Add entry</button></div>`, 'regs'+k+S.view+views.map(v=>v[1]));
+  if(S.view==='pending') $('#page').innerHTML=list(filt(pending(k),S.rq),b=>billCard(b),`<div class="empty"><b>${D.bills.size?'No pending bills':'No bills yet'}</b>${S.rq?'Nothing matches this search.':D.bills.size?'Every bill is approved or marked for this register.':'Enter or import bills first.'}</div>`);
+  else $('#page').innerHTML=list(filt(S.view==='all'?[...D[k].values()].sort((a,b)=>b.id-a.id):loose(k),S.rq),r=>regCard(k,r),`<div class="empty"><b>No entries here</b>${S.view==='all'?'Entries appear when you approve bills or add an entry.':'Every register entry is linked to a bill.'}</div>`);
+}
+function pCheck(){
+  tools('','check'); const ms=missing().reduce((n,x)=>n+x[1].length,0);
+  const li=(v,t,s,n)=>`<button class="li ${n?'':'z'}" data-a="list" data-v="${v}"><span>${t}<small>${s}</small></span><b>${fnum(n)}</b></button>`;
+  $('#page').innerHTML=`<div class="box">${li('issues','Entries to check','Missing weight, wrong vehicle, same RST, odd dates',toCheck().length)}${li('missing','Missing bill numbers','Numbers skipped inside a gutka',ms)}${li('names','Similar names','Same party or product spelled differently',similar().length)}</div>
+  <div class="box">${li('bags','Bags do not match','Register and bill show different bags',bagDiff().length)}${li('weak','Doubtful matches','Only the last 4 digits of the vehicle match',weak().length)}${li('lg','Gaadi entries without bill','In the register, but no bill found',loose('gaadi').length)}${li('la','Aavak entries without bill','In the register, but no bill found',loose('aavak').length)}</div>
+  <button class="btn w" data-a="match">Match register entries again</button><p class="note" style="margin-top:8px">Matching also runs by itself after every save: same vehicle, within ${plural(M.tol,'day')}.</p>`;
+}
+async function pMore(){
+  tools('','more'); const when=M.lastExcel?new Date(M.lastExcel).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'never';
+  $('#page').innerHTML=`<div class="box"><h3>Excel</h3><div class="in"><p class="note" style="margin-bottom:10px">Last Excel: ${when}. New since then: ${plural(M.cnt.bills,'bill')}, ${plural(M.cnt.regs,'register entry','register entries')}.</p>
+    <button class="btn pri w" data-a="export">Download Excel</button><button class="btn w" style="margin-top:8px" data-a="import">Import Excel</button>
+    <p class="note" style="margin-top:10px">All data is only in this phone. Keep the Excel somewhere else too, such as Google Drive. Do not clear Chrome's site data or uninstall without an Excel copy.</p></div></div>
+  <div class="box"><h3>Entry and matching</h3>
+    <label class="li"><span>Auto-fill party, product and location<small>Filled in yellow from earlier bills; type over if wrong</small></span><input type="checkbox" data-a="pre" ${M.prefill?'checked':''}></label>
+    <div class="li"><span>Match within days<small>Bill date and register date can differ by this much</small></span><div class="step"><button data-a="tol" data-n="-1" aria-label="Less">−</button><b>${M.tol}</b><button data-a="tol" data-n="1" aria-label="More">+</button></div></div></div>
+  <div class="box"><h3>Safety copies in this phone</h3><div id="snaps"><p class="note" style="padding:4px 14px 14px">Loading</p></div></div>
+  <div class="box"><h3>About</h3><div class="in"><a href="https://weavesolution.com/" target="_blank" rel="noopener"><img class="logo" id="logo" src="https://weavesolution.com/assets/logo.png" alt="Weave Solutions"></a>
+    <p style="margin-top:8px"><b>TRACE ${VERSION}</b></p><p class="note">Transport Records And Consignment Entry. Made by <a href="https://weavesolution.com/" target="_blank" rel="noopener">Weave Solutions</a>, Raipur.</p>
+    <div class="two" style="margin-top:12px"><button class="btn" data-a="chkupd">Check for update</button>${prompter?'<button class="btn pri" data-a="install">Install app</button>':''}</div></div></div>`;
+  const lg=$('#logo'); lg.onerror=()=>lg.replaceWith('Weave Solutions');
+  const tx=idb.transaction('snaps'), sn=await req(tx.objectStore('snaps').getAll()); const el=$('#snaps'); if(!el) return;
+  el.innerHTML=sn.length?sn.reverse().map(s=>`<div class="li"><span>${esc(s.why)}<small>${new Date(s.id).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})} · ${plural(s.n,'bill')}</small></span><button class="btn" data-a="restore" data-id="${s.id}">Restore</button></div>`).join(''):'<p class="note" style="padding:4px 14px 14px">One is made automatically before every import and name merge.</p>';
+}
+
+/* ================================================= check lists */
+function openList(v){
+  const names={issues:'Entries to check',missing:'Missing bill numbers',names:'Similar names',bags:'Bags do not match',weak:'Doubtful matches',lg:'Gaadi entries without bill',la:'Aavak entries without bill'}; let n=60;
+  const nil=t=>`<div class="empty"><b>All clear</b>${t}</div>`;
+  const pair=(p,act)=>`<div class="box"><div class="in" style="padding-top:12px"><span class="tag ${p.kind[0]}">${KNAME[p.kind]}</span><div class="two" style="margin:10px 0 12px"><div class="vs">Bill ${esc(label(p.b))} · ${shortD(p.b.date)}<br><b style="color:var(--ink)">${esc(p.b.vehicle||'')}</b><br>${esc(p.b.party||'')}<br>${plural(p.b.bags||0,'bag')}</div><div class="vs">Register · ${shortD(p.r.date)}<br><b style="color:var(--ink)">${esc(p.r.vehicle||'')}</b><br>${esc(p.r.party||'')}<br>${plural(p.r.bags||0,'bag')}</div></div>${act(p)}</div></div>`;
+  const draw=()=>{ let h='';
+    if(v==='issues'){ const l=toCheck(); h=l.slice(0,n).map(({b,i})=>`<div style="margin-bottom:16px">${billCard(b).replace('margin-bottom','')}${i.map((x,j)=>`<div class="warn" style="margin-top:-2px;margin-bottom:6px"><span>${esc(x.t)}</span>${x.fix?`<button data-a="fix" data-id="${b.id}" data-j="${j}">Use ${esc(Object.values(x.fix).map(z=>typeof z==='number'?fnum(z):z)[0])}</button>`:''}<button data-a="okay" data-id="${b.id}" data-j="${j}">It is correct</button></div>`).join('')}</div>`).join('')+(l.length>n?'<button class="btn w" data-m>Show more</button>':'')||nil('No doubtful entries.'); }
+    if(v==='missing') h=missing().map(([g,l])=>`<div class="box"><h3>Gutka ${esc(g)}</h3><div class="mis">${l.slice(0,200).map(s=>`<button class="chip" data-a="new" data-g="${esc(g)}" data-s="${s}">${s}</button>`).join('')}${l.length>200?`<span class="note">and ${fnum(l.length-200)} more</span>`:''}</div></div>`).join('')+(missing().length?'<p class="note">Tap a number to enter that bill.</p>':'')||nil('No number is skipped in any gutka.');
+    if(v==='names') h=similar().slice(0,n).map((x,i)=>`<div class="box"><h3>${{party:'Party',product:'Product',location:'Location'}[x.f]}</h3>${x.g.map((y,j)=>`<button class="li" data-a="merge" data-i="${i}" data-j="${j}"><span>${esc(y.v)}<small>used ${plural(y.n,'time')}</small></span><span class="tag g" style="flex:none">Use this</span></button>`).join('')}<button class="li" data-a="sep" data-i="${i}"><span style="color:var(--mute)">These are different, keep separate</span></button></div>`).join('')||nil('No similar names found.');
+    if(v==='bags') h=bagDiff().map(p=>pair(p,()=>`<button class="btn w" data-a="bill" data-id="${p.b.id}">Open bill</button>`)).join('')||nil('Bags are the same everywhere.');
+    if(v==='weak') h=weak().map(p=>pair(p,()=>`<div class="two"><button class="btn" data-a="unlink" data-kind="${p.kind}" data-id="${p.r.id}">Not the same</button><button class="btn pri" data-a="confirm" data-kind="${p.kind}" data-id="${p.r.id}">Same vehicle</button></div>`)).join('')||nil('No doubtful matches.');
+    if(v==='lg'||v==='la'){ const k=v==='lg'?'gaadi':'aavak'; h=loose(k).slice(0,n).map(r=>regCard(k,r)).join('')+(loose(k).length>n?'<button class="btn w" data-m>Show more</button>':'')||nil('Every entry is linked to a bill.'); }
+    const lb=l.el.querySelector('.lb'), y=lb.scrollTop; lb.innerHTML=h; lb.scrollTop=y; };
+  const l=openLayer(head(names[v])+'<div class="lb"></div>',{draw}); l.el.addEventListener('click',e=>{ if(e.target.closest('[data-m]')){ n+=60; draw(); } }); draw();
+}
+
+/* ================================================= bill view */
+let BV=null;
+function openBill(id,ctx){ BV={id,ctx}; const l=openLayer('<div class="bv" style="display:contents"></div>',{draw:()=>drawBill(l)}); BV.l=l; drawBill(l); }
+function drawBill(l){ const b=D.bills.get(BV.id); if(!b){ back(); return; }
+  const ids=BV.ctx?BV.ctx.ids:bills().map(x=>x.id), i=ids.indexOf(b.id), c=cancelled(b), cell=(t,v,w)=>has(v)?`<div class="${w||''}"><small>${t}</small>${esc(v)}</div>`:'';
+  const kg=b.net>0&&b.bags>0?` (${(b.net/b.bags).toFixed(1)} kg per bag)`:'';
+  l.el.firstChild.innerHTML=head(`Bill ${esc(label(b))} · ${shortD(b.date)}`,`<button class="act" data-a="edit" data-id="${b.id}">Edit</button>`)+`<div class="lb">
+    ${c?'<div class="warn" style="margin:0 0 12px"><span>This bill is cancelled. It needs no register approval.</span></div>':''}
+    <div class="dets">${cell('Party',b.party,'wide')}${cell('Vehicle no.',b.vehicle)}${cell('Bags',fnum(b.bags))}${cell('Product',b.product)}${cell('Location',b.location)}${has(b.gross)||has(b.tare)?cell('Gross',fnum(b.gross))+cell('Tare',fnum(b.tare)):''}${has(b.net)?cell('Net',fnum(b.net)+kg):''}${cell('RST no.',b.rst)}${cell('Remark',b.remark)||''}</div>
+    ${issues(b).map((x,j)=>`<div class="warn"><span>${esc(x.t)}</span>${x.fix?`<button data-a="fix" data-id="${b.id}" data-j="${j}">Use ${esc(Object.values(x.fix).map(z=>typeof z==='number'?fnum(z):z)[0])}</button>`:''}<button data-a="okay" data-id="${b.id}" data-j="${j}">It is correct</button></div>`).join('')}
+    ${c?'':KINDS.map(k=>regPanel(k,b)).join('')}</div>
+    <div class="lf"><div class="two"><button class="btn" data-a="step" data-n="-1" ${i<=0?'disabled':''}>Previous</button><button class="btn" data-a="step" data-n="1" ${i<0||i>=ids.length-1?'disabled':''}>Next</button></div></div>`;
+}
+function regPanel(k,b){ const r=linkOf(k).get(b.id), cl=k==='gaadi'?'gold':'blue', d=`data-kind="${k}"`; let h;
+  if(r){ const diff=has(r.bags)&&has(b.bags)&&r.bags!==b.bags, same=['date','vehicle','party','product','bags'].every(f=>(r[f]??null)===(b[f]??null));
+    h=`<p class="note">${shortD(r.date)} · ${esc([r.vehicle,r.party,r.product].filter(Boolean).join(' · '))} · ${plural(r.bags||0,'bag')}${diff?` <span class="tag x">Bill has ${fnum(b.bags)}</span>`:''}${r.remark?'<br>'+esc(r.remark):''}</p>
+    <div class="two"><button class="btn" data-a="entry" ${d} data-id="${r.id}">Edit</button><button class="btn" data-a="${r.src==='same'?'delreg':'unlink'}" ${d} data-id="${r.id}">${r.src==='same'?'Remove approval':'Unlink'}</button></div>`;
+    return `<div class="reg ${k[0]}"><h3>${KNAME[k]}<span class="tag ${k[0]}">${r.match==='weak'?'Doubtful match':r.src==='same'&&same?'Same as bill ✓':'Register entry ✓'}</span></h3>${h}</div>`; }
+  if(b['no_'+k]) return `<div class="reg ${k[0]}"><h3>${KNAME[k]}<span class="tag x">Not in register</span></h3><button class="btn w" data-a="notin" ${d}>Undo</button></div>`;
+  const c=loose(k).map(r=>({r,s:candScore(r,b)})).filter(x=>x.s[0]<2&&b.vehicle).sort((x,y)=>cmpS(x.s,y.s))[0];
+  h=(c?`<div class="cand"><span>Found in register: ${shortD(c.r.date)}, ${esc(c.r.vehicle)}, ${plural(c.r.bags||0,'bag')}</span><button class="btn" data-a="link" ${d} data-id="${c.r.id}">Link</button></div>`:'')
+   +`<button class="btn w ${cl}" data-a="approve" ${d}>Approve, same in register</button><div class="two"><button class="btn" data-a="diff" ${d}>Different</button><button class="btn bad" data-a="notin" ${d}>Not in register</button></div>`;
+  return `<div class="reg ${k[0]}"><h3>${KNAME[k]}<span class="tag off">Pending</span></h3>${h}</div>`;
+}
+/* from a pending list: go straight to the next pending bill */
+function advance(kind){ const c=BV.ctx; if(!c||c.kind!==kind){ drawBill(BV.l); return; }
+  const i=c.ids.indexOf(BV.id), nx=c.ids.slice(i+1).find(x=>D.bills.has(x)&&isPending(D.bills.get(x),kind)); if(nx){ BV.id=nx; drawBill(BV.l); } else back(); }
+const reCnt = n => ({cnt:{...M.cnt,regs:Math.max(0,M.cnt.regs+n)}});
+async function approve(kind){ const b=D.bills.get(BV.id); if(!b||!isPending(b,kind)) return; const l=BV.l;
+  const r={id:newId(kind),date:b.date,vehicle:b.vehicle,party:b.party,product:b.product,bags:b.bags,remark:null,bill_id:b.id,match:'manual',src:'same'};
+  if(!has(r.vehicle)&&!has(r.party)){ toast('This bill has no vehicle or party. Use "Different".',{err:1}); return; }
+  await write([{s:kind,put:r}],reCnt(1)); advance(kind);
+  toast(`${label(b)} approved`,{undo:async()=>{ await write([{s:kind,del:r.id}],reCnt(-1)); if(LS.includes(l)){ BV.id=b.id; drawBill(l); } else render(); }}); remind(); }
+async function notIn(kind){ const b=D.bills.get(BV.id), on=!b['no_'+kind], l=BV.l; const set=v=>write([{s:'bills',put:{...D.bills.get(b.id),['no_'+kind]:v}}]);
+  await set(on?1:null); if(on) advance(kind); else drawBill(l); toast(on?`${label(b)}: not in ${KNAME[kind]}`:'Mark removed',on?{undo:async()=>{ await set(null); if(LS.includes(l)){ BV.id=b.id; drawBill(l); } else render(); }}:{}); }
+
+/* ================================================= forms */
+const BF=[['gutka','Gutka no.',3,{im:'numeric'}],['sno','S. no.',3,{im:'numeric',num:1}],['date','Date',6,{im:'numeric',date:1}],['vehicle','Vehicle no.',6,{ac:1,cap:'characters'}],['party','Party name',6,{ac:1}],['product','Product',4,{ac:1}],['bags','Bags',2,{im:'decimal',num:1}],['location','Location',6,{ac:1}],
+  ['gross','Gross',3,{im:'decimal',num:1,w:1}],['tare','Tare',3,{im:'decimal',num:1,w:1}],['net','Net',3,{num:1,w:1,ro:1}],['rst','RST no.',3,{im:'numeric',w:1}],['remark','Remark',6,{}]];
+const RF=[['date','Date',6,{im:'numeric',date:1}],['vehicle','Vehicle no.',6,{ac:1,cap:'characters'}],['party','Party name',6,{ac:1}],['product','Product',4,{ac:1}],['bags','Bags',2,{im:'decimal',num:1}],['remark','Remark',6,{}]];
+const DRAFT='trace_draft';
+const ls={get:()=>{ try{ return JSON.parse(localStorage.getItem(DRAFT)); }catch(_){ return null; } },set:v=>{ try{ v?localStorage.setItem(DRAFT,JSON.stringify(v)):localStorage.removeItem(DRAFT); }catch(_){ } }};
+const nextNo=(g,after)=>{ const s=new Set((byGutka().get(String(g))||[]).map(b=>b.sno)); let n=after?after+1:Math.max(0,...s)+1; while(s.has(n)) n++; return n; };
+const nearDate=(g,s)=>{ let d=null; for(const b of byGutka().get(String(g))||[]) if(b.date&&(b.sno<s||!d)) d=b.date; return d||(D.bills.get(M.lastBill)||{}).date||null; };
+let F=null;
+function openForm(o){ // o: {t:'bills'|'gaadi'|'aavak', id, bill, g, s}
+  const t=o.t, isB=t==='bills', fs=isB?BF:RF, old=o.id?D[t].get(o.id):null; let v={};
+  if(old) v={...old}; else if(o.bill){ v={...o.bill,remark:null}; } else if(isB){ const lb=D.bills.get(M.lastBill)||bills().at(-1); const g=o.g||(lb?String(lb.gutka):''), s=+o.s||(g?nextNo(g,!o.g&&lb?lb.sno:0):1); v={gutka:g,sno:s,date:nearDate(g,s)}; }
+  else v={date:([...D[t].values()].sort((a,b)=>b.id-a.id)[0]||{}).date||nearDate('',0)};
+  const dr=isB&&!old&&!o.g?ls.get():null, w=M.weight||has(v.gross)||has(v.tare)||has(v.rst);
+  const title=isB?(old?`Edit bill ${esc(label(old))}`:'New bill'):(old?'Edit entry':o.bill?`Entry for bill ${esc(label(o.bill))}`:'New entry')+` · ${t==='gaadi'?'Gaadi':'Aavak'}`;
+  const fld=([k,lb,sp,x])=>`${k==='gross'?`<button type="button" class="wt" data-f="wt"><span>Weight and RST</span><span id="wtx">${w?'Hide':'Show'}</span></button>`:''}<div class="f" style="grid-column:span ${sp}" ${x.w?`data-w ${w?'':'hidden'}`:''}><label for="f-${k}" id="l-${k}">${lb}</label>${x.date?'<div class="dt"><button type="button" data-f="day" data-n="-1" aria-label="Previous day">−</button>':''}<input id="f-${k}" data-k="${k}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="${k==='remark'?'done':'next'}" ${x.im?`inputmode="${x.im}"`:''} autocapitalize="${x.cap||'none'}" ${x.ro?'readonly tabindex="-1"':''}>${x.date?'<button type="button" data-f="day" data-n="1" aria-label="Next day">+</button></div>':''}</div>`;
+  const l=openLayer(head(title,old?'<button class="act" data-f="del">Delete</button>':'<button class="act" data-f="clear">Clear</button>')+`<div class="lb"><div class="fg">${fs.map(fld).join('')}</div><div id="fw"></div></div><div class="lf"><div class="sug" id="sug"></div><div class="row">${isB?'<button class="btn bad" data-f="cancel">Cancelled bill</button>':''}<button class="btn pri" data-f="save">${old||!isB?'Save':'Save and next'}</button></div></div>`,
+    {cls:'form',guard:()=>!F.dirty||!(F.old||F.bill||!F.isB)||confirm('Leave without saving the changes?'),done:()=>{ F=null; }});
+  F={o,t,isB,fs,old,bill:o.bill,l,w,dirty:false,iso:null,ref:null,auto:!old&&!o.s,preset:!!o.g};
+  fill(v); if(dr&&Object.entries(dr.v).some(([k,x])=>x&&!['gutka','sno','date','net'].includes(k))&&!D.bills.has(dr.saved)){ for(const [k,x] of Object.entries(dr.v)) if(I(k)) I(k).value=x; F.iso=parseDate(dr.v.date)||null; calc(); toast('Unfinished bill brought back'); }
+  const E=l.el; E.addEventListener('input',e=>onIn(e.target)); E.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.dataset.k){ e.preventDefault(); if(commit(e.target.dataset.k)) nextF(e.target.dataset.k); } });
+  E.addEventListener('focusin',e=>{ if(e.target.dataset.k){ e.target.select(); sugg(e.target); } }); E.addEventListener('change',e=>{ if(e.target.dataset.k) commit(e.target.dataset.k); });
+  E.querySelector('.lf').addEventListener('mousedown',e=>{ if(e.target.closest('.chip')) e.preventDefault(); });
+  E.addEventListener('click',onF); hints(); const st=isB?(v.gutka?'vehicle':'gutka'):(o.bill?'bags':'vehicle'); if(!old) I(st).focus(); else $('#sug').innerHTML='';
+}
+const I=k=>F&&F.l.el.querySelector('#f-'+k);
+const FX=k=>F.fs.find(f=>f[0]===k)[3];
+function fill(v){ for(const [k,,,x] of F.fs){ const el=I(k); el.classList.remove('pre','err'); el.value=x.date?show(v[k]):raw(v[k]); } F.iso=v.date||null; F.ref=v.date||null; lab(); }
+function lab(){ const l=F.l.el.querySelector('#l-date'), t=I('date').value.trim(); if(!t){ l.innerHTML='Date'; return; } const d=parseDate(t,F.ref); l.innerHTML='Date '+(d?(show(d)===t?'':`<b>${show(d)}</b>`):'<b class="no">not a date yet</b>'); }
+function calc(){ if(!F.isB) return; const g=parseNum(I('gross').value), t=parseNum(I('tare').value); I('net').value = g!==null&&t!==null&&!isNaN(g)&&!isNaN(t)?raw(+(g-t).toFixed(3)):(F.old&&F.old.gross===g&&F.old.tare===t?raw(F.old.net):''); }
+function onIn(el){ const k=el.dataset.k; if(!k) return; F.dirty=true; el.classList.remove('pre','err'); if(k==='date') lab(); if(k==='gross'||k==='tare') calc(); if(k==='sno') F.auto=false; sugg(el); hints(); draft(); }
+function draft(){ if(F.isB&&!F.old&&!F.preset) ls.set({v:Object.fromEntries(F.fs.map(([k])=>[k,I(k).value]))}); }
+function sugg(el){ const k=el.dataset.k, s=$('#sug'); if(!FX(k).ac){ s.innerHTML=k==='remark'||!F.isB?'':gnote(); return; } s.scrollLeft=0; s.innerHTML=suggest(k,el.value).map(v=>`<button type="button" class="chip" data-f="pick" data-k="${k}" data-v="${esc(v)}">${esc(v)}</button>`).join('')||'<span class="note">New name</span>'; }
+function gnote(){ const g=I('gutka').value.trim(), l=byGutka().get(g); if(!g) return ''; const n=l?l.length:0, full=!F.old&&l&&Math.max(...l.map(b=>b.sno||0))>=100&&gnum(g)!==null&&!missing().some(m=>m[0]===g); return `<span class="note">Gutka ${esc(g)}: ${plural(n,'bill')}</span>${full?`<button type="button" class="chip" data-f="ng" data-g="${+g+1}">Start gutka ${+g+1}</button>`:''}`; }
+function setPre(k,v){ const el=I(k); if(el&&v&&(!el.value.trim()||el.classList.contains('pre'))){ el.value=v; el.classList.add('pre'); } }
+function commit(k,quiet){ const el=I(k), x=FX(k);
+  if(x.date){ const d=parseDate(el.value,F.ref); if(d===undefined){ el.classList.add('err'); toast('Date not understood. Type like 5, 511 or 51126',{err:1}); return false; } F.iso=d; if(d){ el.value=show(d); F.ref=d; } lab(); }
+  else if(x.num){ const n=parseNum(el.value); if(Number.isNaN(n)||n<0||(k==='sno'&&n!==null&&(!Number.isInteger(n)||n<1))){ el.classList.add('err'); toast('Enter a correct number',{err:1}); return false; } }
+  else if(k==='vehicle') el.value=fmtVehicle(el.value); else el.value=el.value.trim();
+  if(!quiet&&!F.old&&!F.bill){ if(M.prefill&&(k==='vehicle'||k==='party')){ const h=HIST(); if(k==='vehicle') setPre('party',h.veh[nv(el.value)]); const p=I('party').value.toLowerCase().trim(); if(p){ setPre('product',topOf(h.prod[p])); if(F.isB) setPre('location',topOf(h.loc[p])); } }
+    if(k==='gutka'&&F.auto&&el.value) I('sno').value=nextNo(el.value); }
+  hints(); return true; }
+function nextF(k){ const i=F.fs.findIndex(f=>f[0]===k); for(const [n,,,x] of F.fs.slice(i+1)){ if(x.ro||(x.w&&!F.w)) continue; const el=I(n); el.focus(); el.closest('.f').scrollIntoView({block:'center'}); return; } saveForm(); }
+function values(){ const r={}; for(const [k,,,x] of F.fs){ const s=I(k).value.trim(); r[k]=x.date?F.iso:x.num?parseNum(s):s||null; } return r; }
+function hints(){ const w=F.l.el.querySelector('#fw'); if(!w) return; const r=values(); let h='';
+  if(F.isB){ if(r.gutka&&r.sno){ const d=(byGutka().get(String(r.gutka))||[]).find(b=>b.sno===r.sno&&b.id!==(F.old||{}).id); if(d) h+=`<div class="warn"><span>Bill ${esc(label(d))} is already entered: ${esc(d.party||d.vehicle||'cancelled')}</span></div>`; }
+    if(r.vehicle||r.party||r.gross) h+=issues({...r,id:F.old?F.old.id:-1,ok:F.old?F.old.ok:[]}).filter(i=>!/^(empty|tare|gross)/.test(i.key)||!!F.old).map(i=>`<div class="warn"><span>${esc(i.t)}</span></div>`).join('');
+    if(r.bags>0&&r.net>0) h+=`<p class="note" style="margin-top:8px">${(r.net/r.bags).toFixed(1)} kg per bag</p>`; }
+  else if(!F.bill&&!(F.old&&F.old.bill_id)&&r.vehicle){ const c=bestBill(F.t,r); if(c) h+=`<p class="note" style="margin-top:10px">Will link with bill ${esc(label(c))}: ${shortD(c.date)}, ${esc(c.party||'')}, ${plural(c.bags||0,'bag')}</p>`; }
+  else if(F.old&&F.old.bill_id&&D.bills.get(F.old.bill_id)) h+=`<p class="note" style="margin-top:10px">Linked with bill ${esc(label(D.bills.get(F.old.bill_id)))}</p>`;
+  if(!F.isB&&F.old&&!F.old.bill_id) h+='<button type="button" class="btn w" style="margin-top:12px" data-f="pickbill">Choose the bill myself</button>';
+  w.innerHTML=h; }
+function bestBill(kind,r){ const x=bills().filter(b=>isPending(b,kind)).map(b=>({b,s:candScore(r,b)})).filter(y=>y.s[0]<2).sort((a,b)=>cmpS(a.s,b.s))[0]; return x&&x.b; }
+async function onF(e){ const b=e.target.closest('[data-f]'); if(!b||!F||F.busy) return; const a=b.dataset.f;
+  if(a==='save') return saveForm();
+  if(a==='cancel'){ I('remark').value='cancel'; F.dirty=true; return saveForm(); }
+  if(a==='pick'){ const k=b.dataset.k; I(k).value=b.dataset.v; I(k).classList.remove('pre'); F.dirty=true; if(commit(k)){ nextF(k); draft(); } return; }
+  if(a==='day'){ F.iso=addDay(F.iso||isoOf(new Date()),+b.dataset.n); F.ref=F.iso; I('date').value=show(F.iso); F.dirty=true; lab(); hints(); return; }
+  if(a==='wt'){ F.w=!F.w; F.l.el.querySelectorAll('[data-w]').forEach(x=>x.hidden=!F.w); $('#wtx').textContent=F.w?'Hide':'Show'; if(!F.old) write([],{weight:F.w}); return; }
+  if(a==='ng'){ I('gutka').value=b.dataset.g; I('sno').value=nextNo(b.dataset.g); hints(); I('vehicle').focus(); return; }
+  if(a==='clear'){ ls.set(null); const iso=F.iso; fill({gutka:F.isB?I('gutka').value:'',sno:F.isB?I('sno').value:'',date:iso}); F.dirty=false; hints(); I('vehicle').focus(); return; }
+  if(a==='pickbill') return pickBill();
+  if(a==='del') return delForm(); }
+async function saveForm(){ if(!F||F.busy) return; for(const [k,,,x] of F.fs) if(!x.ro&&!commit(k,true)){ if(x.w&&!F.w) onF({target:F.l.el.querySelector('[data-f=wt]')}); I(k).focus(); return; }
+  const f=F, r=values(); const bad=(k,m)=>{ I(k).classList.add('err'); I(k).focus(); toast(m,{err:1}); };
+  if(f.isB){ if(!r.gutka) return bad('gutka','Enter the gutka no.'); if(!r.sno) return bad('sno','Enter the S. no.'); if(!cancelled(r)&&!r.vehicle&&!r.party&&!r.product) return bad('vehicle','Enter vehicle, party or product. For a cancelled page tap "Cancelled bill".'); }
+  else if(!r.vehicle&&!r.party) return bad('vehicle','Enter the vehicle no. or party');
+  f.busy=true;
+  try{
+    if(f.isB){
+      const d=(byGutka().get(String(r.gutka))||[]).find(b=>b.sno===r.sno&&b.id!==(f.old||{}).id);
+      if(d&&(await ask(`Bill ${label(d)} is already entered`,`${shortD(d.date)}  ${d.vehicle||''}  ${d.party||''}\nSaving will keep both bills with the same number.`,[['Go back and change','pri'],['Save both','bad']]))!==1) return;
+      const id=f.old?f.old.id:newId('bills'), row={...(f.old||{}),...r,id}, ops=[{s:'bills',put:row}];
+      if(f.old) for(const k of KINDS){ const g=linkOf(k).get(id); if(!g) continue; if(g.src==='same') ops.push(cancelled(row)?{s:k,del:g.id}:{s:k,put:{...g,date:r.date,vehicle:r.vehicle,party:r.party,product:r.product,bags:r.bags}}); else if(cancelled(row)) ops.push({s:k,put:{...g,bill_id:null,match:null}}); }
+      await write(ops,f.old?{}:{cnt:{...M.cnt,bills:M.cnt.bills+1},lastBill:id}); await rematch();
+      if(f.old){ f.dirty=false; await back(); toast(`Bill ${label(row)} updated`); return; }
+      if(f.preset){ f.dirty=false; await back(); toast(`Bill ${label(row)} saved`); await remind(); return; }
+      ls.set(null); fill({gutka:row.gutka,sno:nextNo(row.gutka,row.sno),date:row.date}); f.dirty=false; f.auto=true; hints(); f.l.el.querySelector('.lb').scrollTop=0; toast(`Bill ${label(row)} saved`); f.busy=false; if(!await remind()&&F===f) I('vehicle').focus();
+    } else {
+      const id=f.old?f.old.id:newId(f.t), row={bill_id:null,match:null,...(f.old||{}),...r,id,src:'typed'}, ops=[{s:f.t,put:row}];
+      if(f.bill){ row.bill_id=f.bill.id; row.match='manual'; if(f.bill['no_'+f.t]) ops.push({s:'bills',put:{...f.bill,['no_'+f.t]:null}}); }
+      await write(ops,f.old?{}:reCnt(1)); await rematch(); f.dirty=false; const lk=D[f.t].get(id).bill_id; await back(); if(f.bill&&BV) advance(f.t);
+      toast(lk?`Saved, linked with bill ${label(D.bills.get(lk))}`:'Entry saved, no bill found yet'); await remind();
+    }
+  } finally { f.busy=false; } }
+async function delForm(){ const f=F, o=f.old; const same=f.isB?KINDS.filter(k=>(linkOf(k).get(o.id)||{}).src==='same'):[];
+  if(await ask(f.isB?`Delete bill ${label(o)}?`:'Delete this register entry?',f.isB?(same.length?'Its register approvals will be deleted too. ':'')+'This cannot be undone.':'This cannot be undone.',[['Delete','bad'],['Keep it','pri']])!==0) return;
+  const ops=[{s:f.t,del:o.id}]; if(f.isB) for(const k of KINDS){ const g=linkOf(k).get(o.id); if(g) ops.push(g.src==='same'?{s:k,del:g.id}:{s:k,put:{...g,bill_id:null,match:null}}); }
+  f.dirty=false; await write(ops); await back(); toast('Deleted'); }
+function pickBill(){ const k=F.t, r=F.old; let q=''; const l=openLayer(head('Choose the bill')+`<div style="padding:10px 14px 0"><input class="search" type="search" placeholder="Search vehicle, party, 42/80"></div><div class="lb"></div>`);
+  const all=bills().filter(b=>isPending(b,k)).map(b=>({b,s:candScore(r,b)})).sort((x,y)=>cmpS(x.s,y.s)).map(x=>x.b);
+  const dr=()=>{ l.el.querySelector('.lb').innerHTML=filt(all,q).slice(0,60).map(b=>billCard(b).replace('data-a="bill"','data-pb')).join('')||'<div class="empty"><b>No pending bill found</b></div>'; };
+  l.el.querySelector('input').oninput=e=>{ q=e.target.value; dr(); };
+  l.el.onclick=async e=>{ const c=e.target.closest('[data-pb]'); if(!c) return; await write([{s:k,put:{...D[k].get(r.id),bill_id:+c.dataset.id,match:'manual'}}]); F.dirty=false; await back(); await back(); toast('Linked'); }; dr(); }
+
+/* ================================================= Excel reminder */
+async function remind(){ const c=M.cnt; const hit=(c.bills&&c.bills%REMIND===0&&c.bills!==remind.b)||(c.regs&&c.regs%REMIND===0&&c.regs!==remind.r); remind.b=c.bills; remind.r=c.regs; if(!hit) return false;
+  const a=await ask('Time to download the Excel',`You have entered ${plural(c.bills,'bill')} and ${plural(c.regs,'register entry','register entries')} since the last Excel. The only copy is in this phone.`,[['Download Excel','pri'],['Later']]); if(a===0) await doExport(); return true; }
+
+/* ================================================= Excel (.xlsx = zip of XML), no library needed */
+const CRC=(()=>{ const t=new Uint32Array(256); for(let i=0;i<256;i++){ let c=i; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[i]=c>>>0; } return t; })();
+const crc32=u=>{ let c=~0; for(let i=0;i<u.length;i++) c=CRC[(c^u[i])&255]^(c>>>8); return (~c)>>>0; };
+const pump=async(u,S)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(S)).arrayBuffer());
+async function zip(files){ const parts=[], cd=[]; let off=0; const te=new TextEncoder(), now=new Date(), dt=((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate(), tm=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+  for(const [name,text] of files){ const n=te.encode(name), u=te.encode(text), z=await pump(u,new CompressionStream('deflate-raw')), c=crc32(u);
+    const h=(sig,extra)=>{ const b=new DataView(new ArrayBuffer(extra?46:30)); let p=0; const w2=v=>{b.setUint16(p,v,true);p+=2}, w4=v=>{b.setUint32(p,v,true);p+=4}; w4(sig); if(extra) w2(20); w2(20); w2(0); w2(8); w2(tm); w2(dt); w4(c); w4(z.length); w4(u.length); w2(n.length); w2(0); if(extra){ w2(0); w2(0); w2(0); w4(0); w4(off); } return new Uint8Array(b.buffer); };
+    cd.push(h(0x02014b50,1),n); parts.push(h(0x04034b50),n,z); off+=30+n.length+z.length; }
+  const size=cd.reduce((s,x)=>s+x.length,0), e=new DataView(new ArrayBuffer(22)); e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,size,true); e.setUint32(16,off,true);
+  return new Blob([...parts,...cd,e.buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); }
+async function unzip(buf){ const u=new Uint8Array(buf), d=new DataView(buf); let p=u.length-22; while(p>=0&&d.getUint32(p,true)!==0x06054b50) p--; if(p<0) throw 0; const n=d.getUint16(p+10,true); let q=d.getUint32(p+16,true); const out={}, td=new TextDecoder();
+  for(let i=0;i<n;i++){ const m=d.getUint16(q+10,true), cs=d.getUint32(q+20,true), nl=d.getUint16(q+28,true), xl=d.getUint16(q+30,true), cl=d.getUint16(q+32,true), lo=d.getUint32(q+42,true), name=td.decode(u.subarray(q+46,q+46+nl)); q+=46+nl+xl+cl;
+    if(!/\.(xml|rels)$/.test(name)) continue; const s=lo+30+d.getUint16(lo+26,true)+d.getUint16(lo+28,true), z=u.subarray(s,s+cs); out[name]=td.decode(m===0?z:await pump(z,new DecompressionStream('deflate-raw'))); }
+  return out; }
+const colL=n=>{ let s=''; while(n){ const r=(n-1)%26; s=String.fromCharCode(65+r)+s; n=(n-1-r)/26; } return s; };
+const serial=iso=>Math.round(Date.parse(iso)/864e5)+25569;
+const X={B:1,DATE:2,H11:3,H12:4,GREY:5,GOLD:6,BLUE:7,GREYC:8,DMY:9,BOLD:10};
+const STYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd\\-mm\\-yyyy"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${['A6A6A6','BF8F00','2F75B5'].map(c=>`<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('')}</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${['left','right','top','bottom'].map(s=>`<${s} style="thin"><color auto="1"/></${s}>`).join('')}<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11">${[[0,0,0,0],[0,0,0,1],[14,0,0,1],[0,1,0,1],[0,2,0,1,1],[0,2,2,1],[0,2,3,1],[0,2,4,1],[0,2,2,1,1],[164,0,0,1],[0,1,0,0]].map(([n,f,l,b,c])=>`<xf numFmtId="${n}" fontId="${f}" fillId="${l}" borderId="${b}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${c?' applyAlignment="1"><alignment horizontal="center"/></xf>':'/>'}`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+const xs=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+class Sh{ constructor(name,widths,hidden){ this.name=name; this.w=widths; this.hidden=hidden; this.rows=[]; }
+  row(r,cells){ this.rows.push(`<row r="${r}">`+cells.map(([v,s],i)=>{ if(v===undefined) return ''; const a=`<c r="${colL(i+1)}${r}"${s?` s="${s}"`:''}`; return !has(v)?(s?a+'/>':''):typeof v==='number'?`${a}><v>${v}</v></c>`:`${a} t="inlineStr"><is><t xml:space="preserve">${xs(v)}</t></is></c>`; }).join('')+'</row>'); }
+  xml(){ return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${this.w.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${this.rows.join('')}</sheetData></worksheet>`; } }
+const tn=v=>has(v)&&/^(0|[1-9]\d{0,14})$/.test(v)?+v:v;  // digits become numbers, but 0468 stays 0468
+async function buildXlsx(){
+  const s1=new Sh('Sheet1',[10.29,18.29,10,15.43,27.14,28.14,18.14,15.43,26.57,15.43,12,12,12,28,18.57,15.43,14,40.43,12.29,8,10]);
+  s1.row(2,Array.from({length:21},(_,i)=>[i===4?'As per Gutka':i===13?'as per gadi register':i===17?'as per aavak jaavak register':null, i<4?X.B:i===4?X.GREYC:i<13?X.GREY:i<17?X.GOLD:X.BLUE]));
+  s1.row(3,['','Gutka number','s no.','Date','Vehicle no.','Party name','Product','Bags','Location','Gross','Tare','Net','RST no.','Vehicle no.','Party name','Bags','Product','Vehicle no.','Party name','Bags','Product'].map((h,i)=>[h,i>=13?X.H12:h?X.H11:X.B]));
+  const ex=new Sh('TRACE data',[14,10,8,12,14,30,12,12],true); ex.row(1,['Gutka number','s no.','Copy','Register','Date','Remark','Match','Source'].map(h=>[h,X.BOLD]));
+  const no={vehicle:NOT_IN}, seen=new Map(); let r=4, er=2;
+  for(const b of bills()){ const g=linkOf('gaadi').get(b.id)||(b.no_gaadi?no:{}), a=linkOf('aavak').get(b.id)||(b.no_aavak?no:{});
+    s1.row(r++,[b.remark,tn(b.gutka),b.sno,b.date?serial(b.date):null,tn(b.vehicle),b.party,b.product,b.bags,b.location,b.gross,b.tare,b.net,tn(b.rst),tn(g.vehicle),g.party,g.bags,g.product,tn(a.vehicle),a.party,a.bags,a.product].map((v,i)=>[v??null,i===3&&v?X.DATE:X.B]));
+    const key=label(b), c=(seen.get(key)||0)+1; seen.set(key,c); for(const k of KINDS){ const x=linkOf(k).get(b.id); if(x) ex.row(er++,[[tn(b.gutka)],[b.sno],[c],[k],[x.date?serial(x.date):null,x.date?X.DMY:0],[x.remark??null],[x.match],[x.src||'typed']]); } }
+  const un=KINDS.map(k=>{ const s=new Sh(k==='gaadi'?'Gaadi not matched':'Aavak Jaavak not matched',[13,20,30,22,10,25]); s.row(1,['Date','Vehicle no.','Party name','Product','Bags','Remark'].map(h=>[h,X.H11])); loose(k).reverse().forEach((x,i)=>s.row(i+2,[x.date?serial(x.date):null,tn(x.vehicle),x.party,x.product,x.bags,x.remark].map((v,j)=>[v??null,j===0&&v?X.DMY:X.B]))); return s; });
+  const ms=new Sh('Missing bill nos',[16,80]); ms.row(1,[['Gutka number',X.BOLD],['Missing s no.',X.BOLD]]); missing().forEach(([g,n],i)=>ms.row(i+2,[[tn(g)],[ranges(n)]]));
+  const sh=[s1,...un,ms,ex], H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', O='http://schemas.openxmlformats.org/', CT='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+  return zip([['[Content_Types].xml',`${H}<Types xmlns="${O}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${CT}sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${CT}styles+xml"/>${sh.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="${CT}worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels',`${H}<Relationships xmlns="${O}package/2006/relationships"><Relationship Id="rId1" Type="${O}officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml',`${H}<workbook xmlns="${O}spreadsheetml/2006/main" xmlns:r="${O}officeDocument/2006/relationships"><sheets>${sh.map((s,i)=>`<sheet name="${s.name}" sheetId="${i+1}"${s.hidden?' state="hidden"':''} r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels',`${H}<Relationships xmlns="${O}package/2006/relationships">${sh.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${O}officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sh.length+1}" Type="${O}officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',STYLES],...sh.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,s.xml()])]);
+}
+async function doExport(){ if(!D.bills.size&&!D.gaadi.size&&!D.aavak.size){ toast('Nothing to download yet'); return; } toast('Making Excel');
+  try{ const blob=await buildXlsx(), n=new Date(), a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`BillBook_Reco_${isoOf(n)}_${pad(n.getHours())}${pad(n.getMinutes())}.xlsx`; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    await write([],{cnt:{bills:0,regs:0},lastExcel:Date.now()}); toast('Excel is in your Downloads folder'); if(!LS.length) render(); }
+  catch(e){ toast('Excel could not be made: '+(e.message||e),{err:1}); } }
+
+/* ---- import */
+async function readBook(buf){ let z; try{ z=await unzip(buf); if(!z['xl/workbook.xml']) throw 0; }catch(_){ throw new Error('This is not an .xlsx Excel file.'); }
+  const P=s=>new DOMParser().parseFromString(s,'application/xml'), tg=(d,n)=>[...d.getElementsByTagNameNS('*',n)], shared=z['xl/sharedStrings.xml']?tg(P(z['xl/sharedStrings.xml']),'si').map(si=>tg(si,'t').filter(t=>t.parentNode.localName!=='rPh').map(t=>t.textContent).join('')):[];
+  const ds=new Set(); if(z['xl/styles.xml']){ const d=P(z['xl/styles.xml']), cu={}; for(const n of tg(d,'numFmt')) cu[n.getAttribute('numFmtId')]=/[dy]/.test(n.getAttribute('formatCode').replace(/"[^"]*"|\[[^\]]*\]/g,'').toLowerCase()); const cx=tg(d,'cellXfs')[0]; if(cx) tg(cx,'xf').forEach((x,i)=>{ const f=+x.getAttribute('numFmtId'); if((f>=14&&f<=17)||f===22||cu[f]) ds.add(i); }); }
+  const rel={}; for(const r of tg(P(z['xl/_rels/workbook.xml.rels']),'Relationship')) rel[r.getAttribute('Id')]=r.getAttribute('Target').replace(/^\//,''); const names=[], path={};
+  for(const s of tg(P(z['xl/workbook.xml']),'sheet')){ const t=rel[s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')]||''; names.push(s.getAttribute('name')); path[s.getAttribute('name')]=t.startsWith('xl/')?t:'xl/'+t; }
+  return {names,sheet(n){ const c={}; let max=0; for(const e of tg(P(z[path[n]]||'<x/>'),'c')){ const ref=e.getAttribute('r'), t=e.getAttribute('t')||'n', vE=tg(e,'v')[0], fE=tg(e,'f')[0], v=vE?vE.textContent:null; let val=null;
+      if(t==='s') val=v===null?null:shared[+v]; else if(t==='inlineStr') val=tg(e,'t').map(x=>x.textContent).join(''); else if(t==='str') val=v; else if(t==='b') val=v==='1'?'TRUE':'FALSE'; else if(t==='n'&&has(v)){ val=+v; if(ds.has(+(e.getAttribute('s')||0))&&val>1) val={d:val}; }
+      c[ref]=[val,fE?fE.textContent:null]; const m=/(\d+)$/.exec(ref); if(m&&+m[1]>max) max=+m[1]; }
+    const get=(r,dep=0)=>{ const x=c[r]; if(!x) return null; if(has(x[0])) return x[0]; const m=x[1]&&/^\$?([A-Z]{1,3})\$?(\d+)$/.exec(x[1].trim().toUpperCase()); return m&&dep<200?get(m[1]+m[2],dep+1):null; }; return {max,get}; }}; }
+const cv={ s:v=>{ if(!has(v)) return null; if(v.d) return shortD(cv.d(v)); const s=String(v).trim(); return s||null; }, n:v=>{ if(v&&v.d) v=v.d; const n=parseNum(v); return Number.isFinite(n)?n:null; }, veh:v=>{ const s=cv.s(v); return s?fmtVehicle(s)||null:null; },
+  d:v=>{ if(!has(v)) return null; const n=v.d??(typeof v==='number'?v:null); if(n!==null) return n>20000&&n<80000?new Date((Math.floor(n)-25569)*864e5).toISOString().slice(0,10):null; const s=String(v).trim(), m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s); return (m?parseDate(`${m[3]}/${m[2]}/${m[1]}`):parseDate(s))||null; } };
+async function parseBook(buf){ const bk=await readBook(buf), w=bk.sheet(bk.names[0]); let h=0; for(let r=1;r<15&&!h;r++){ const v=w.get('B'+r); if(typeof v==='string'&&/gutka/i.test(v)) h=r; }
+  if(!h) throw new Error('This is not a TRACE bill book Excel. The first sheet must have a "Gutka number" heading in column B. Nothing was changed.');
+  const out={bills:[],gaadi:[],aavak:[]}, info=new Map(), seen=new Map();
+  if(bk.names.includes('TRACE data')){ const e=bk.sheet('TRACE data'); for(let r=2;r<=e.max;r++) if(e.get('D'+r)) info.set([cv.s(e.get('A'+r)),cv.n(e.get('B'+r)),cv.n(e.get('C'+r)),e.get('D'+r)].join('|'),{date:cv.d(e.get('E'+r)),remark:cv.s(e.get('F'+r)),match:cv.s(e.get('G'+r)),src:cv.s(e.get('H'+r))}); }
+  for(let r=h+1;r<=w.max;r++){ const c=k=>w.get(k+r); if(![...'BCDEFGHIJKLMNOPQRSTU'].some(k=>has(c(k)))) continue;
+    const b={remark:cv.s(c('A')),gutka:cv.s(c('B')),sno:cv.n(c('C')),date:cv.d(c('D')),vehicle:cv.veh(c('E')),party:cv.s(c('F')),product:cv.s(c('G')),bags:cv.n(c('H')),location:cv.s(c('I')),gross:cv.n(c('J')),tare:cv.n(c('K')),net:cv.n(c('L')),rst:cv.s(c('M'))};
+    if(b.net===null&&b.gross!==null&&b.tare!==null) b.net=b.gross-b.tare; const row={b}, key=label(b), n=(seen.get(key)||0)+1; seen.set(key,n);
+    for(const [k,q] of [['gaadi','NOPQ'],['aavak','RSTU']]){ const x={vehicle:cv.veh(c(q[0])),party:cv.s(c(q[1])),bags:cv.n(c(q[2])),product:cv.s(c(q[3]))}; if((x.vehicle||'').toUpperCase()===NOT_IN&&!x.party&&x.bags===null&&!x.product){ b['no_'+k]=1; continue; }
+      if(x.vehicle||x.party||x.product||x.bags!==null){ const i=info.get([b.gutka,b.sno,n,k].join('|')); row[k]={date:i?i.date:b.date,...x,remark:i?i.remark:null,match:i&&i.match||'manual',src:i&&i.src||(['vehicle','party','product','bags'].every(f=>(x[f]??null)===(b[f]??null))?'same':'typed')}; } }
+    out.bills.push(row); }
+  for(const [k,n] of [['gaadi','Gaadi not matched'],['aavak','Aavak Jaavak not matched']]) if(bk.names.includes(n)){ const s=bk.sheet(n); for(let r=2;r<=s.max;r++){ const x={date:cv.d(s.get('A'+r)),vehicle:cv.veh(s.get('B'+r)),party:cv.s(s.get('C'+r)),product:cv.s(s.get('D'+r)),bags:cv.n(s.get('E'+r)),remark:cv.s(s.get('F'+r))}; if(x.vehicle||x.party||x.product||x.bags!==null) out[k].push(x); } }
+  if(!out.bills.length) throw new Error('No bills were found in this file. Nothing was changed.'); return out; }
+async function doImport(file){ let P; try{ toast('Reading Excel'); P=await parseBook(await file.arrayBuffer()); $('#toast').className=''; }catch(e){ $('#toast').className=''; await ask('Excel not imported',e.message||'The file could not be read. Nothing was changed.',[['OK','pri']]); return; }
+  const keys=new Set([...D.bills.values()].map(label)), fresh=P.bills.filter(r=>!(has(r.b.gutka)&&has(r.b.sno)&&keys.has(label(r.b)))), ct=k=>P.bills.filter(r=>r[k]).length+P[k].length;
+  const txt=`This file has ${plural(P.bills.length,'bill')}, ${plural(ct('gaadi'),'gaadi entry','gaadi entries')} and ${plural(ct('aavak'),'aavak entry','aavak entries')}.`; let replace=false;
+  if(D.bills.size||D.gaadi.size||D.aavak.size){ const a=await ask('Import this Excel?',`${txt}\n${plural(fresh.length,'bill is','bills are')} new. This phone has ${plural(D.bills.size,'bill')} now.`,[[`Add only the ${plural(fresh.length,'new bill')}`,'pri'],['Replace everything in the phone with this file','bad'],['Do nothing']]); if(a===null||a===2) return; replace=a===1; }
+  else if(await ask('Import this Excel?',txt,[['Import','pri'],['Do nothing']])!==0) return;
+  await snapshot('Before import'); const ops=replace?['bills','gaadi','aavak'].map(s=>({s,clear:1})):[]; const id={}; for(const s of ['bills','gaadi','aavak']) id[s]=replace?1:newId(s);
+  const sig=x=>['date','vehicle','party','product','bags','remark'].map(f=>x[f]??'').join('|'); let last=null;
+  for(const r of replace?P.bills:fresh){ const bid=id.bills++; last=bid; ops.push({s:'bills',put:{...r.b,id:bid}}); for(const k of KINDS) if(r[k]) ops.push({s:k,put:{...r[k],id:id[k]++,bill_id:bid}}); }
+  for(const k of KINDS){ const old=new Map(); if(!replace) for(const x of D[k].values()) old.set(sig(x),(old.get(sig(x))||0)+1); for(const x of P[k]){ const n=old.get(sig(x))||0; if(n){ old.set(sig(x),n-1); continue; } ops.push({s:k,put:{...x,id:id[k]++,bill_id:null,match:null,src:'typed'}}); } }
+  await write(ops,{...(replace?{cnt:{bills:0,regs:0}}:{}),lastBill:last||M.lastBill}); await rematch(); S.g=''; S.q=''; go('bills'); toast(`${plural(replace?P.bills.length:fresh.length,'bill')} imported`); persist(); }
+
+/* ================================================= actions */
+const top_=()=>LS[LS.length-1];
+const redraw=()=>{ const t=top_(); t?(t.draw&&t.draw()):render(); };
+const A={
+  back:()=>{ const t=top_(); if(t.guard&&!t.guard()) return; back(); }, go:d=>go(d.p), more:()=>{ S.n+=60; render(); },
+  gut:d=>{ S.g=d.g; S.n=60; const x=$('.chips').scrollLeft; render(); $('.chips').scrollLeft=x; $('#page').scrollTop=0; }, kind:d=>{ S.kind=d.k; S.n=60; render(); }, view:d=>{ S.view=d.v; S.n=60; render(); },
+  bill:d=>{ const p=!LS.length&&S.page==='regs'; openBill(+d.id,p?{kind:S.kind,ids:filt(pending(S.kind),S.rq).map(b=>b.id)}:null); },
+  new:d=>openForm({t:'bills',g:d.g,s:d.s}), newreg:()=>openForm({t:S.kind}), entry:d=>openForm({t:d.kind,id:+d.id}), edit:d=>openForm({t:'bills',id:+d.id}),
+  diff:d=>openForm({t:d.kind,bill:D.bills.get(BV.id)}), approve:d=>approve(d.kind), notin:d=>notIn(d.kind),
+  step:d=>{ const ids=BV.ctx?BV.ctx.ids:bills().map(x=>x.id), n=ids[ids.indexOf(BV.id)+ +d.n]; if(n){ BV.id=n; drawBill(BV.l); } },
+  link:async d=>{ await write([{s:d.kind,put:{...D[d.kind].get(+d.id),bill_id:BV.id,match:'manual'}}]); advance(d.kind); toast('Linked'); },
+  confirm:async d=>{ await write([{s:d.kind,put:{...D[d.kind].get(+d.id),match:'manual'}}]); redraw(); toast('Confirmed'); },
+  unlink:async d=>{ const r=D[d.kind].get(+d.id); await write([{s:d.kind,put:{...r,bill_id:null,match:null,hold:1}}]); await rematch(); redraw(); toast('Unlinked'); },
+  delreg:async d=>{ const r=D[d.kind].get(+d.id); await write([{s:d.kind,del:r.id}],reCnt(-1)); redraw(); toast('Approval removed',{undo:async()=>{ await write([{s:d.kind,put:r}],reCnt(1)); redraw(); }}); },
+  fix:async d=>{ const b=D.bills.get(+d.id), i=issues(b)[+d.j], ops=[{s:'bills',put:{...b,...i.fix}}]; if(i.fix.vehicle) for(const k of KINDS){ const g=linkOf(k).get(b.id); if(g&&g.src==='same') ops.push({s:k,put:{...g,vehicle:i.fix.vehicle}}); } await write(ops); redraw(); toast(`Bill ${label(b)} corrected`,{undo:async()=>{ await write([{s:'bills',put:b},...ops.slice(1).map(o=>({s:o.s,put:{...o.put,vehicle:b.vehicle}}))]); redraw(); }}); },
+  okay:async d=>{ const b=D.bills.get(+d.id); await write([{s:'bills',put:{...b,ok:[...(b.ok||[]),issues(b)[+d.j].key]}}]); redraw(); },
+  list:d=>openList(d.v), match:async()=>{ await rematch(); render(); const n=loose('gaadi').length+loose('aavak').length; toast(n?`Done. ${plural(n,'entry','entries')} still without a bill`:'Done. Every entry has a bill'); },
+  merge:async d=>{ const {f,g}=similar()[+d.i], to=g[+d.j].v, from=new Set(g.map(x=>x.v).filter(v=>v!==to)); if(await ask(`Use "${to}"?`,`This will replace:\n${[...from].join('\n')}`,[['Replace','pri'],['Go back']])!==0) return; await snapshot('Before merging names'); const ops=[]; for(const s of ['bills','gaadi','aavak']) for(const r of D[s].values()) if(from.has(r[f])) ops.push({s,put:{...r,[f]:to}}); await write(ops); redraw(); toast(`${plural(ops.length,'entry','entries')} changed`); },
+  sep:async d=>{ const {f,g}=similar()[+d.i], s={...M.separate}; for(const a of g) for(const b of g) if(a!==b) s[f+'|'+[a.v,b.v].sort().join('|')]=1; await write([],{separate:s}); redraw(); },
+  export:()=>doExport(), import:()=>$('#file').click(), pre:()=>write([],{prefill:!M.prefill}), tol:async d=>{ await write([],{tol:Math.max(0,Math.min(15,M.tol+ +d.n))}); await rematch(); const y=$('#page').scrollTop; await pMore(); $('#page').scrollTop=y; },
+  restore:async d=>{ const s=await req(idb.transaction('snaps').objectStore('snaps').get(+d.id)); if(!s||await ask('Restore this copy?',`The phone will go back to ${plural(s.n,'bill')}. What you have now is kept as a new safety copy.`,[['Restore','pri'],['Do nothing']])!==0) return; await snapshot('Before restore'); const ops=[]; for(const k of ['bills','gaadi','aavak']){ ops.push({s:k,clear:1}); for(const r of s.data[k]) ops.push({s:k,put:r}); } await write(ops); go('bills'); toast('Restored'); },
+  upgrade:()=>doUpgrade(), chkupd:()=>checkUpdate(true), install:async()=>{ prompter.prompt(); await prompter.userChoice; prompter=null; render(); },
+};
+let busy=false;
+document.addEventListener('click',async e=>{ const b=e.target.closest('[data-a]'); if(!b||b.disabled||busy) return; const f=A[b.dataset.a]; if(!f) return; busy=true; setTimeout(()=>busy=false,120); try{ await f(b.dataset); }catch(err){ console.error(err); if(!$('#toast').classList.contains('err')) toast('Something went wrong: '+(err.message||err),{err:1}); } });
+$('#tools').addEventListener('input',e=>{ if(e.target.id==='q'){ S.page==='bills'?S.q=e.target.value:S.rq=e.target.value; S.n=60; S.page==='bills'?pBills():pRegs(); } });
+$('#file').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) doImport(f).catch(err=>console.error(err)); };
+chan&&(chan.onmessage=async()=>{ await loadAll(); if(!F) redraw(); });
+
+/* ================================================= install, updates, start */
+let prompter=null, upd=false, reg=null;
+addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); prompter=e; if(!LS.length&&S.page==='more') render(); });
+addEventListener('appinstalled',()=>{ prompter=null; });
+const persist=()=>navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});
+const newer=(a,b)=>{ const x=a.split('.').map(Number), y=b.split('.').map(Number); for(let i=0;i<3;i++) if((x[i]||0)!==(y[i]||0)) return (x[i]||0)>(y[i]||0); return false; };
+async function checkUpdate(loud){ try{ const t=await (await fetch('sw.js?fresh='+Date.now(),{cache:'no-store'})).text(), v=(/VERSION = '([\d.]+)'/.exec(t)||[])[1]; upd=!!v&&newer(v,VERSION); if(upd){ bans(); if(loud) toast(`Version ${v} is ready. Tap Upgrade at the top.`); } else if(loud) toast(`You have the latest version (${VERSION})`); }catch(_){ if(loud) toast('No internet. Try again later.',{err:1}); } }
+async function doUpgrade(){ toast('Upgrading'); try{ if(reg){ let done=false; const fin=()=>{ if(!done){ done=true; location.reload(); } }; navigator.serviceWorker.addEventListener('controllerchange',fin); await reg.update(); const w=reg.installing||reg.waiting;
+    if(w){ const goW=()=>w.postMessage('upgrade'); if(w.state==='installed') goW(); else w.addEventListener('statechange',()=>{ if(w.state==='installed') goW(); }); setTimeout(()=>{ if(!done) toast('Still downloading. Please wait a little.'); },9000); return; } }
+    for(const k of await caches.keys()) if(k.startsWith('trace-app-')) await caches.delete(k); location.replace('./?fresh='+Date.now()); }catch(e){ toast('Upgrade failed. Check the internet and try again.',{err:1}); } }
+(async()=>{
+  history.replaceState({d:0},'');
+  try{ idb=await openDB(); await loadAll(); }catch(e){ $('#page').innerHTML=`<div class="empty"><b>Storage is not available</b>Open TRACE in normal Chrome, not in incognito. ${esc(e&&e.message||'')}</div>`; return; }
+  if(D.bills.size) persist(); render();
+  if('serviceWorker' in navigator){ try{ reg=await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}); }catch(_){ } }
+  checkUpdate(); document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&Date.now()-(checkUpdate.t||0)>36e5){ checkUpdate.t=Date.now(); checkUpdate(); } });
+})();
+</script>
+</body>
+</html>

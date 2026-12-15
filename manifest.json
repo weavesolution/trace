@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "TRACE - Bill Book Reco",
+  "short_name": "TRACE",
+  "description": "Gutka bills, Gaadi register and Aavak-Jaavak register entry and matching",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F3F5F1",
+  "theme_color": "#1D5741",
+  "icons": [
+    {"src": "images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "images/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
