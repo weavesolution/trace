@@ -109,12 +109,16 @@ h1,h2,h3,p{margin:0}
 .f{min-width:0}.f label{display:block;font-size:13px;color:var(--mute);margin:0 0 4px 2px}
 .f label b{color:var(--green);font-weight:500}.f label b.no{color:var(--bad)}
 .f input{width:100%;height:48px;border:1px solid #CBD4CC;border-radius:11px;background:#fff;padding:0 12px;font-size:17px;outline:none}
-.f input.pre{background:var(--pre)}.f input.err{border-color:var(--bad);box-shadow:0 0 0 3px var(--bad2)}
+.f input.pre{background:var(--pre)}.f input.said{background:#DFF1E7;border-color:#8CBFA5}.f input.err{border-color:var(--bad);box-shadow:0 0 0 3px var(--bad2)}
 .f input[readonly]{background:#ECEFEB}
 .dt{display:flex;gap:6px}.dt button{flex:none;width:48px;height:48px;border:1px solid #CBD4CC;border-radius:11px;background:#fff;text-align:center;font-size:22px}
 .wt{grid-column:span 6;display:flex;justify-content:space-between;align-items:center;height:44px;color:var(--green);font-weight:500;padding:0 2px}
 .sug{display:flex;gap:8px;overflow-x:auto;height:46px;align-items:center;scrollbar-width:none;margin-bottom:6px}
 .sug::-webkit-scrollbar{display:none}
+.lf .row .mic{width:54px;padding:0;flex:none;color:var(--green);border-color:var(--green)}
+.mic.on{background:var(--stamp);border-color:var(--stamp)!important;color:#fff!important;animation:mic 1.1s ease-in-out infinite}
+@keyframes mic{50%{box-shadow:0 0 0 7px rgba(168,50,31,.18)}}
+.heard{font-size:14px;line-height:18px;max-height:36px;overflow:hidden}
 .sug .chip{background:var(--green2);border-color:#C4DBD0}
 .warn{background:var(--bad2);color:#7C2415;border-radius:11px;padding:10px 12px;font-size:14px;margin-top:10px;display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .warn span{flex:1 1 150px}.warn button{flex:none;background:#fff;border-radius:8px;height:38px;padding:0 12px;font-weight:500;color:#7C2415;border:1px solid #E7BEB5}
@@ -135,7 +139,7 @@ h1,h2,h3,p{margin:0}
 #toast span{flex:1}#toast button{color:#F3CF6B;font-weight:600;height:40px;padding:0 12px}
 .logo{height:46px;max-width:190px;object-fit:contain;transition:filter .15s}.logo:hover,.logo:active{filter:brightness(.78)}
 a{color:var(--green)}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -153,7 +157,7 @@ a{color:var(--green)}
 'use strict';
 /* TRACE - Transport Records And Consignment Entry. Weave Solutions, https://weavesolution.com/
    All data stays in this phone (IndexedDB "trace_billbook"). Nothing is sent anywhere. */
-const VERSION = '2.0';
+const VERSION = '2.1';
 const REMIND = 100;                       // Excel reminder after this many new bills / register entries
 const NOT_IN = 'NOT IN REGISTER';
 const KINDS = ['gaadi','aavak'];
@@ -206,6 +210,7 @@ const IC = {
   regs:'<svg viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 10h4l4 3v3h-8z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>',
   check:'<svg viewBox="0 0 24 24"><path d="M4 6l1.5 1.5L8 5M4 12.5L5.500 14 8 11.500M4 19l1.500 1.500L8 18M12 6.500h8M12 13h8M12 19.500h8"/></svg>',
   more:'<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>',
+  mic:'<svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg>',
   add:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   back:'<svg class="ic" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
 };
@@ -389,7 +394,7 @@ async function pMore(){
   tools('','more'); const when=M.lastExcel?new Date(M.lastExcel).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'never';
   $('#page').innerHTML=`<div class="box"><h3>Excel</h3><div class="in"><p class="note" style="margin-bottom:10px">Last Excel: ${when}. New since then: ${plural(M.cnt.bills,'bill')}, ${plural(M.cnt.regs,'register entry','register entries')}.</p>
     <button class="btn pri w" data-a="export">Download Excel</button><button class="btn w" style="margin-top:8px" data-a="import">Import Excel</button>
-    <p class="note" style="margin-top:10px">All data is only in this phone. Keep the Excel somewhere else too, such as Google Drive. Do not clear Chrome's site data or uninstall without an Excel copy.</p></div></div>
+    <p class="note" style="margin-top:10px">All entries are only in this phone. Keep the Excel somewhere else too, such as Google Drive. Do not clear Chrome's site data or uninstall without an Excel copy.</p></div></div>
   <div class="box"><h3>Entry and matching</h3>
     <label class="li"><span>Auto-fill party, product and location<small>Filled in yellow from earlier bills; type over if wrong</small></span><input type="checkbox" data-a="pre" ${M.prefill?'checked':''}></label>
     <div class="li"><span>Match within days<small>Bill date and register date can differ by this much</small></span><div class="step"><button data-a="tol" data-n="-1" aria-label="Less">−</button><b>${M.tol}</b><button data-a="tol" data-n="1" aria-label="More">+</button></div></div></div>
@@ -470,21 +475,21 @@ function openForm(o){ // o: {t:'bills'|'gaadi'|'aavak', id, bill, g, s}
   const dr=isB&&!old&&!o.g?ls.get():null, w=M.weight||has(v.gross)||has(v.tare)||has(v.rst);
   const title=isB?(old?`Edit bill ${esc(label(old))}`:'New bill'):(old?'Edit entry':o.bill?`Entry for bill ${esc(label(o.bill))}`:'New entry')+` · ${t==='gaadi'?'Gaadi':'Aavak'}`;
   const fld=([k,lb,sp,x])=>`${k==='gross'?`<button type="button" class="wt" data-f="wt"><span>Weight and RST</span><span id="wtx">${w?'Hide':'Show'}</span></button>`:''}<div class="f" style="grid-column:span ${sp}" ${x.w?`data-w ${w?'':'hidden'}`:''}><label for="f-${k}" id="l-${k}">${lb}</label>${x.date?'<div class="dt"><button type="button" data-f="day" data-n="-1" aria-label="Previous day">−</button>':''}<input id="f-${k}" data-k="${k}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="${k==='remark'?'done':'next'}" ${x.im?`inputmode="${x.im}"`:''} autocapitalize="${x.cap||'none'}" ${x.ro?'readonly tabindex="-1"':''}>${x.date?'<button type="button" data-f="day" data-n="1" aria-label="Next day">+</button></div>':''}</div>`;
-  const l=openLayer(head(title,old?'<button class="act" data-f="del">Delete</button>':'<button class="act" data-f="clear">Clear</button>')+`<div class="lb"><div class="fg">${fs.map(fld).join('')}</div><div id="fw"></div></div><div class="lf"><div class="sug" id="sug"></div><div class="row">${isB?'<button class="btn bad" data-f="cancel">Cancelled bill</button>':''}<button class="btn pri" data-f="save">${old||!isB?'Save':'Save and next'}</button></div></div>`,
-    {cls:'form',guard:()=>!F.dirty||!(F.old||F.bill||!F.isB)||confirm('Leave without saving the changes?'),done:()=>{ F=null; }});
+  const l=openLayer(head(title,old?'<button class="act" data-f="del">Delete</button>':'<button class="act" data-f="clear">Clear</button>')+`<div class="lb"><div class="fg">${fs.map(fld).join('')}</div><div id="fw"></div></div><div class="lf"><div class="sug" id="sug"></div><div class="row">${isB?'<button class="btn bad" data-f="cancel">Cancelled bill</button>':''}${SR?`<button class="btn mic" data-f="mic" aria-label="Speak">${IC.mic}</button>`:''}<button class="btn pri" data-f="save">${old||!isB?'Save':'Save and next'}</button></div></div>`,
+    {cls:'form',guard:()=>!F.dirty||!(F.old||F.bill||!F.isB)||confirm('Leave without saving the changes?'),done:()=>{ F=null; stopMic(); }});
   F={o,t,isB,fs,old,bill:o.bill,l,w,dirty:false,iso:null,ref:null,auto:!old&&!o.s,preset:!!o.g};
   fill(v); if(dr&&Object.entries(dr.v).some(([k,x])=>x&&!['gutka','sno','date','net'].includes(k))&&!D.bills.has(dr.saved)){ for(const [k,x] of Object.entries(dr.v)) if(I(k)) I(k).value=x; F.iso=parseDate(dr.v.date)||null; calc(); toast('Unfinished bill brought back'); }
   const E=l.el; E.addEventListener('input',e=>onIn(e.target)); E.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.dataset.k){ e.preventDefault(); if(commit(e.target.dataset.k)) nextF(e.target.dataset.k); } });
-  E.addEventListener('focusin',e=>{ if(e.target.dataset.k){ e.target.select(); sugg(e.target); } }); E.addEventListener('change',e=>{ if(e.target.dataset.k) commit(e.target.dataset.k); });
-  E.querySelector('.lf').addEventListener('mousedown',e=>{ if(e.target.closest('.chip')) e.preventDefault(); });
+  E.addEventListener('focusin',e=>{ if(e.target.dataset.k){ F.cur=e.target.dataset.k; e.target.select(); sugg(e.target); } }); E.addEventListener('change',e=>{ if(e.target.dataset.k) commit(e.target.dataset.k); });
+  E.querySelector('.lf').addEventListener('mousedown',e=>{ if(e.target.closest('.chip,.mic')) e.preventDefault(); });
   E.addEventListener('click',onF); hints(); const st=isB?(v.gutka?'vehicle':'gutka'):(o.bill?'bags':'vehicle'); if(!old) I(st).focus(); else $('#sug').innerHTML='';
 }
 const I=k=>F&&F.l.el.querySelector('#f-'+k);
-const FX=k=>F.fs.find(f=>f[0]===k)[3];
-function fill(v){ for(const [k,,,x] of F.fs){ const el=I(k); el.classList.remove('pre','err'); el.value=x.date?show(v[k]):raw(v[k]); } F.iso=v.date||null; F.ref=v.date||null; lab(); }
+const FX=k=>(F.fs.find(f=>f[0]===k)||[])[3];
+function fill(v){ for(const [k,,,x] of F.fs){ const el=I(k); el.classList.remove('pre','err','said'); el.value=x.date?show(v[k]):raw(v[k]); } F.iso=v.date||null; F.ref=v.date||null; lab(); }
 function lab(){ const l=F.l.el.querySelector('#l-date'), t=I('date').value.trim(); if(!t){ l.innerHTML='Date'; return; } const d=parseDate(t,F.ref); l.innerHTML='Date '+(d?(show(d)===t?'':`<b>${show(d)}</b>`):'<b class="no">not a date yet</b>'); }
 function calc(){ if(!F.isB) return; const g=parseNum(I('gross').value), t=parseNum(I('tare').value); I('net').value = g!==null&&t!==null&&!isNaN(g)&&!isNaN(t)?raw(+(g-t).toFixed(3)):(F.old&&F.old.gross===g&&F.old.tare===t?raw(F.old.net):''); }
-function onIn(el){ const k=el.dataset.k; if(!k) return; F.dirty=true; el.classList.remove('pre','err'); if(k==='date') lab(); if(k==='gross'||k==='tare') calc(); if(k==='sno') F.auto=false; sugg(el); hints(); draft(); }
+function onIn(el){ const k=el.dataset.k; if(!k) return; F.dirty=true; el.classList.remove('pre','err','said'); if(k==='date') lab(); if(k==='gross'||k==='tare') calc(); if(k==='sno') F.auto=false; sugg(el); hints(); draft(); }
 function draft(){ if(F.isB&&!F.old&&!F.preset) ls.set({v:Object.fromEntries(F.fs.map(([k])=>[k,I(k).value]))}); }
 function sugg(el){ const k=el.dataset.k, s=$('#sug'); if(!FX(k).ac){ s.innerHTML=k==='remark'||!F.isB?'':gnote(); return; } s.scrollLeft=0; s.innerHTML=suggest(k,el.value).map(v=>`<button type="button" class="chip" data-f="pick" data-k="${k}" data-v="${esc(v)}">${esc(v)}</button>`).join('')||'<span class="note">New name</span>'; }
 function gnote(){ const g=I('gutka').value.trim(), l=byGutka().get(g); if(!g) return ''; const n=l?l.length:0, full=!F.old&&l&&Math.max(...l.map(b=>b.sno||0))>=100&&gnum(g)!==null&&!missing().some(m=>m[0]===g); return `<span class="note">Gutka ${esc(g)}: ${plural(n,'bill')}</span>${full?`<button type="button" class="chip" data-f="ng" data-g="${+g+1}">Start gutka ${+g+1}</button>`:''}`; }
@@ -508,9 +513,10 @@ function hints(){ const w=F.l.el.querySelector('#fw'); if(!w) return; const r=va
   w.innerHTML=h; }
 function bestBill(kind,r){ const x=bills().filter(b=>isPending(b,kind)).map(b=>({b,s:candScore(r,b)})).filter(y=>y.s[0]<2).sort((a,b)=>cmpS(a.s,b.s))[0]; return x&&x.b; }
 async function onF(e){ const b=e.target.closest('[data-f]'); if(!b||!F||F.busy) return; const a=b.dataset.f;
-  if(a==='save') return saveForm();
+  if(a==='mic') return mic();
+  stopMic(); if(a==='save') return saveForm();
   if(a==='cancel'){ I('remark').value='cancel'; F.dirty=true; return saveForm(); }
-  if(a==='pick'){ const k=b.dataset.k; I(k).value=b.dataset.v; I(k).classList.remove('pre'); F.dirty=true; if(commit(k)){ nextF(k); draft(); } return; }
+  if(a==='pick'){ const k=b.dataset.k; I(k).value=b.dataset.v; I(k).classList.remove('pre','said'); F.dirty=true; if(commit(k)){ nextF(k); draft(); } return; }
   if(a==='day'){ F.iso=addDay(F.iso||isoOf(new Date()),+b.dataset.n); F.ref=F.iso; I('date').value=show(F.iso); F.dirty=true; lab(); hints(); return; }
   if(a==='wt'){ F.w=!F.w; F.l.el.querySelectorAll('[data-w]').forEach(x=>x.hidden=!F.w); $('#wtx').textContent=F.w?'Hide':'Show'; if(!F.old) write([],{weight:F.w}); return; }
   if(a==='ng'){ I('gutka').value=b.dataset.g; I('sno').value=nextNo(b.dataset.g); hints(); I('vehicle').focus(); return; }
@@ -548,6 +554,70 @@ function pickBill(){ const k=F.t, r=F.old; let q=''; const l=openLayer(head('Cho
   const dr=()=>{ l.el.querySelector('.lb').innerHTML=filt(all,q).slice(0,60).map(b=>billCard(b).replace('data-a="bill"','data-pb')).join('')||'<div class="empty"><b>No pending bill found</b></div>'; };
   l.el.querySelector('input').oninput=e=>{ q=e.target.value; dr(); };
   l.el.onclick=async e=>{ const c=e.target.closest('[data-pb]'); if(!c) return; await write([{s:k,put:{...D[k].get(r.id),bill_id:+c.dataset.id,match:'manual'}}]); F.dirty=false; await back(); await back(); toast('Linked'); }; dr(); }
+
+/* ================================================= voice entry (Chrome's speech service, needs internet) */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec=null;
+function stopMic(){ if(rec){ const x=rec; rec=null; x.dead=true; try{ x.abort(); }catch(_){ } micOff(); } }
+function micOff(){ document.querySelectorAll('.mic').forEach(b=>{ b.classList.remove('on'); b.setAttribute('aria-label','Speak'); }); }
+async function mic(){
+  if(rec){ rec.stop(); return; }
+  if(!M.voiceSeen){ const f=F, a=await ask('Speak the bill',`Say each field name, then its value, in one go:\n\n"Gaadi CG 04 JC 7653, party shyam traders, product dhan mota, bags 300, location purana hafar, gross 30000, tare 10000, RST 6155"\n\nOr tap one field, then the mic, and say only that value.\n\nSay numbers in English. It needs internet, and Google's speech service turns the voice into text.`,[['Start speaking','pri'],['Not now']]); if(a!==0||F!==f) return; await write([],{voiceSeen:1}); }
+  const f=F, x=new SR(); let text='', err=''; rec=x; x.lang='en-IN'; x.interimResults=true; x.continuous=false; x.maxAlternatives=1;
+  const s=$('#sug'), b=f.l.el.querySelector('.mic'); s.scrollLeft=0; s.innerHTML='<span class="note">Listening. Speak now.</span>'; b.classList.add('on'); b.setAttribute('aria-label','Stop listening');
+  x.onresult=e=>{ if(x.dead) return; text=[...e.results].map(r=>r[0].transcript).join(' ').trim(); s.innerHTML=`<span class="heard">${esc(text.slice(-90))}</span>`; };
+  x.onerror=e=>{ err=e.error; };
+  x.onend=()=>{ if(x.dead) return; rec=null; micOff(); if(F!==f) return; if(text) return heard(text);
+    s.innerHTML=''; if(err!=='aborted') toast({'not-allowed':'Microphone is blocked. Allow it in Chrome: site settings, Microphone.','service-not-allowed':'Voice typing is not available in this phone.',network:'Voice needs internet. Please type this one.','audio-capture':'No microphone found.'}[err]||'Did not hear anything. Tap the mic and try again.',{err:1}); };
+  try{ x.start(); }catch(e){ stopMic(); toast('Microphone could not start. Try again.',{err:1}); } }
+/* number words to digits: "six hundred fifty five" = 655, "six one five five" = 6 1 5 5, "37 thousand 370" = 37370 */
+const NW={zero:0,oh:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fourty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+const SC={hundred:100,sau:100,thousand:1000,hazar:1000,hazaar:1000,lakh:100000,lac:100000};
+function digits(tok){ const out=[]; let i=0;
+  while(i<tok.length){ const val=t=>t in NW?NW[t]:/^\d+$/.test(t||'')?+t:null; if(val(tok[i])===null){ out.push(tok[i++]); continue; }
+    let j=i+1, word=tok[i] in NW, cur=val(tok[i]), tot=0, cap=Infinity, scaled=false; const raw=tok[i];
+    const tens=(a,t)=>a%100>=20&&a%10===0&&t in NW&&NW[t]>0&&NW[t]<10; let open=word&&cur>=20;
+    for(;;){ const t=tok[j];
+      if(t in SC&&cur>0&&SC[t]<=cap){ if(SC[t]===100){ if(cur>99) break; cur*=100; cap=100; } else { tot+=cur*SC[t]; cur=0; cap=SC[t]; } scaled=true; open=false; j++; continue; }
+      const k=scaled&&t==='and'&&val(tok[j+1])!==null?j+1:j, v=val(tok[k]); if(v===null) break;
+      if(open&&tens(cur,tok[k])){ cur+=v; open=false; j=k+1; continue; }
+      if(scaled&&v<cap&&!/^0/.test(tok[k])&&(cur%100===0)&&(cur===0||v<100)){ cur+=v; open=tok[k] in NW&&v>=20; j=k+1; if(cur===v) cap=Math.min(cap,1000); continue; }
+      break; }
+    out.push(scaled||word?String(tot+cur):raw); i=j; }
+  return out; }
+/* sound-alike key, so "dhaan patla" finds "dhan patla" */
+const phon=s=>s.toLowerCase().replace(/[^a-z0-9ऀ-ॿ]/g,'').replace(/sh/g,'s').replace(/ph/g,'f').replace(/w/g,'v').replace(/z/g,'j').replace(/ck/g,'k').replace(/ee|ea/g,'i').replace(/oo/g,'u').replace(/(.)\1+/g,'$1');
+const codes=s=>s.toLowerCase().replace(/\b([a-z]) (?=[a-z]\b)/g,'$1').split(/[^a-z0-9]+/).filter(w=>/\d/.test(w)||w.length===2).sort().join();
+function known(f,said){ const k=phon(said), c=codes(said); if(k.length<2) return null; let best=null, bd=99, tie=false;
+  const hit=(AC()[f]||[]).find(e=>e.v.toLowerCase()===said.toLowerCase()); if(hit) return hit.v;
+  for(const e of AC()[f]||[]){ const q=phon(e.v), max=Math.floor(Math.min(k.length,q.length)/5); if(codes(e.v)!==c) continue; const d=k===q?0:max?lev(k,q,max):99; if(d>max) continue; if(d<bd){ bd=d; best=e.v; tie=false; } else if(d===bd&&phon(best)!==q) tie=true; }
+  return tie?null:best; }
+const MON=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+function spokenValue(k,tok){ const x=FX(k), txt=tok.join(' ').trim(); if(!txt) return null;
+  if(x.date){ const t=tok.map(w=>{ const m=MON.indexOf(w.slice(0,3)); return m>=0&&/^[a-z]+$/.test(w)?String(m+1):w.replace(/^(\d+)(st|nd|rd|th)$/,'$1'); }).filter(w=>/^[\d\/\-.]+$/.test(w)); const d=t.length?parseDate(t.join('/'),F.ref):null; return d?show(d):null; }
+  if(x.num||k==='rst'||k==='gutka'){ const n=tok.filter(w=>/^\d+(\.\d+)?$/.test(w)).join(''); return n||null; }
+  if(k==='vehicle'){ let v=tok.join('').toUpperCase().replace(/[^A-Z0-9]/g,''); if((v.match(/\d/g)||[]).length>=3){ v=v.replace(/^([A-Z]{2})(\d)(?=[A-Z])/,'$10$2'); if(REGNO.test(v)) return v; const l=last4(v), m=l?[...new Set((AC().vehicle||[]).map(e=>nv(e.v)).filter(n=>n.length>7&&last4(n)===l))]:[]; return m.length===1?m[0]:v; } return known('vehicle',txt)||txt; }
+  return x.ac?known(k,txt)||txt:txt; }
+const KEY=[['vehicle',/^(gaadi|gadi|gari|gaddi|vehicle|truck)$/],['party',/^(party|parti)$/],['product',/^(product|products|maal)$/],['bags',/^(bags?|bori|bora|katta)$/],['location',/^(location|jagah)$/],['gross',/^(gross|grass)$/],['tare',/^(tare|tear|tyre|tire|tair|tier)$/],['net',/^net$/],['rst',/^(rst|arrest)$/],['remark',/^(remarks?)$/],['date',/^(date|tarikh)$/],['gutka',/^(gutka|gutkha)$/],['sno',/^(serial)$/]];
+/* whole sentence to fields; null when no field name was spoken */
+function parseSpeech(text){ let t=text.toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/[,;:!?"]|\.(?!\d)/g,' ').replace(/\br\s*s\s*t\b/g,'rst').replace(/(\d)(bags?|bori)\b/g,'$1 $2'); const tok=digits(t.split(/\s+/).filter(Boolean)), N=w=>/^\d+(\.\d+)?$/.test(w||''), out={}; let cur=null, any=false, lead=[];
+  for(let i=0;i<tok.length;i++){ const w=tok[i]; let k=(KEY.find(x=>x[1].test(w))||[])[0]; const num=/^(number|no|nos|nambar)$/.test(tok[i+1]||'')?1:0;
+    if(cur==='remark') k=null;
+    if(k==='bags'){ if(N(tok[i+1+num])); else if(N(tok[i-1])){ const a=cur?out[cur]:lead; a.pop(); out.bags=[tok[i-1]]; any=true; cur='_'; out._=[]; continue; } else k=null; }
+    else if(k&&/^(gross|tare|net|rst|gutka|sno)$/.test(k)&&!N(tok[i+1+num])) k=null;
+    if(k){ if(!F.fs.some(f=>f[0]===k)){ cur='_'; out._=[]; } else { cur=k; out[k]=[]; } any=true; i+=num; continue; }
+    (cur?out[cur]:lead).push(w); }
+  delete out._; return {any,out,lead,tok}; }
+function heard(text){ const p=parseSpeech(text), set=[]; let miss=[];
+  if(F.isB&&/^(this )?(bill )?(is )?cancel(l?ed)?( bill)?$/.test(text.toLowerCase().trim())){ I('remark').value='cancel'; I('remark').classList.add('said'); F.dirty=true; hints(); draft(); $('#sug').innerHTML='<span class="note">Marked as cancelled. Tap Save.</span>'; return; }
+  let one=null; if(!p.any){ one=F.cur; if(!one){ $('#sug').innerHTML=''; toast('Tap a field first, or say the field name, like "bags 300"',{err:1}); return; } p.out[one]=p.tok; }
+  else if(p.lead.length&&!p.out.vehicle&&p.lead.join('').replace(/\D/g,'').length>=3) p.out.vehicle=p.lead;
+  const keys=F.fs.map(f=>f[0]).filter(k=>p.out[k]&&!FX(k).ro);
+  for(const k of keys){ const v=spokenValue(k,p.out[k]), el=I(k); if(v===null){ miss.push(F.fs.find(f=>f[0]===k)[1]); continue; } const old=el.value; el.value=v; el.classList.remove('pre','err'); if(!commit(k)){ el.value=old; el.classList.remove('err'); if(k==='date'){ F.iso=parseDate(old,F.ref)||null; lab(); } miss.push(F.fs.find(f=>f[0]===k)[1]); continue; } el.classList.add('said'); if(k==='sno') F.auto=false; set.push(k); }
+  calc(); if(set.length) F.dirty=true; if(set.some(k=>FX(k).w)&&!F.w) onF({target:F.l.el.querySelector('[data-f=wt]')}); hints(); draft();
+  if(one&&set.length){ const i=F.fs.findIndex(f=>f[0]===one), nx=F.fs.slice(i+1).find(([,,,x])=>!x.ro&&(!x.w||F.w)); if(nx){ I(nx[0]).focus(); I(nx[0]).closest('.f').scrollIntoView({block:'center'}); } } else if(set.length){ document.activeElement&&document.activeElement.blur(); F.l.el.querySelector('.lb').scrollTop=0; }
+  $('#sug').innerHTML=`<span class="heard"><b>Heard:</b> ${esc(text.slice(0,110))}</span>`; $('#sug').scrollLeft=0;
+  if(miss.length) toast(`Not understood: ${miss.join(', ')}`,{err:1}); }
 
 /* ================================================= Excel reminder */
 async function remind(){ const c=M.cnt; const hit=(c.bills&&c.bills%REMIND===0&&c.bills!==remind.b)||(c.regs&&c.regs%REMIND===0&&c.regs!==remind.r); remind.b=c.bills; remind.r=c.regs; if(!hit) return false;
