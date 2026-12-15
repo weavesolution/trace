@@ -1,5 +1,5 @@
 /* TRACE service worker. For every new version change VERSION here AND in index.html. */
-const VERSION = '2.1';
+const VERSION = '2.2';
 const CACHE = 'trace-app-' + VERSION;
 const FILES = ['./', 'manifest.json', 'images/icon-192.png', 'images/icon-512.png', 'images/icon-maskable.png'];
 const LOGO = 'https://weavesolution.com/assets/logo.png';

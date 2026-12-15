@@ -157,7 +157,7 @@ a{color:var(--green)}
 'use strict';
 /* TRACE - Transport Records And Consignment Entry. Weave Solutions, https://weavesolution.com/
    All data stays in this phone (IndexedDB "trace_billbook"). Nothing is sent anywhere. */
-const VERSION = '2.1';
+const VERSION = '2.2';
 const REMIND = 100;                       // Excel reminder after this many new bills / register entries
 const NOT_IN = 'NOT IN REGISTER';
 const KINDS = ['gaadi','aavak'];
@@ -514,8 +514,9 @@ function hints(){ const w=F.l.el.querySelector('#fw'); if(!w) return; const r=va
 function bestBill(kind,r){ const x=bills().filter(b=>isPending(b,kind)).map(b=>({b,s:candScore(r,b)})).filter(y=>y.s[0]<2).sort((a,b)=>cmpS(a.s,b.s))[0]; return x&&x.b; }
 async function onF(e){ const b=e.target.closest('[data-f]'); if(!b||!F||F.busy) return; const a=b.dataset.f;
   if(a==='mic') return mic();
-  stopMic(); if(a==='save') return saveForm();
-  if(a==='cancel'){ I('remark').value='cancel'; F.dirty=true; return saveForm(); }
+  const on=!!V; if(/^(save|cancel|clear|del|pickbill)$/.test(a)){ if(a==='save'&&V&&V.text){ const v=V, t=v.text.replace(/\s*\b(ok|okay)\W*$/i,''); stopMic(); if(t) heard(t,v); toast('Check the last words, then tap Save again'); return; } stopMic(); }
+  if(a==='save') return saveForm(on);
+  if(a==='cancel'){ I('remark').value='cancel'; F.dirty=true; return saveForm(on); }
   if(a==='pick'){ const k=b.dataset.k; I(k).value=b.dataset.v; I(k).classList.remove('pre','said'); F.dirty=true; if(commit(k)){ nextF(k); draft(); } return; }
   if(a==='day'){ F.iso=addDay(F.iso||isoOf(new Date()),+b.dataset.n); F.ref=F.iso; I('date').value=show(F.iso); F.dirty=true; lab(); hints(); return; }
   if(a==='wt'){ F.w=!F.w; F.l.el.querySelectorAll('[data-w]').forEach(x=>x.hidden=!F.w); $('#wtx').textContent=F.w?'Hide':'Show'; if(!F.old) write([],{weight:F.w}); return; }
@@ -523,7 +524,7 @@ async function onF(e){ const b=e.target.closest('[data-f]'); if(!b||!F||F.busy) 
   if(a==='clear'){ ls.set(null); const iso=F.iso; fill({gutka:F.isB?I('gutka').value:'',sno:F.isB?I('sno').value:'',date:iso}); F.dirty=false; hints(); I('vehicle').focus(); return; }
   if(a==='pickbill') return pickBill();
   if(a==='del') return delForm(); }
-async function saveForm(){ if(!F||F.busy) return; for(const [k,,,x] of F.fs) if(!x.ro&&!commit(k,true)){ if(x.w&&!F.w) onF({target:F.l.el.querySelector('[data-f=wt]')}); I(k).focus(); return; }
+async function saveForm(micOn){ if(!F||F.busy) return; for(const [k,,,x] of F.fs) if(!x.ro&&!commit(k,true)){ if(x.w&&!F.w) onF({target:F.l.el.querySelector('[data-f=wt]')}); I(k).focus(); return; }
   const f=F, r=values(); const bad=(k,m)=>{ I(k).classList.add('err'); I(k).focus(); toast(m,{err:1}); };
   if(f.isB){ if(!r.gutka) return bad('gutka','Enter the gutka no.'); if(!r.sno) return bad('sno','Enter the S. no.'); if(!cancelled(r)&&!r.vehicle&&!r.party&&!r.product) return bad('vehicle','Enter vehicle, party or product. For a cancelled page tap "Cancelled bill".'); }
   else if(!r.vehicle&&!r.party) return bad('vehicle','Enter the vehicle no. or party');
@@ -537,7 +538,7 @@ async function saveForm(){ if(!F||F.busy) return; for(const [k,,,x] of F.fs) if(
       await write(ops,f.old?{}:{cnt:{...M.cnt,bills:M.cnt.bills+1},lastBill:id}); await rematch();
       if(f.old){ f.dirty=false; await back(); toast(`Bill ${label(row)} updated`); return; }
       if(f.preset){ f.dirty=false; await back(); toast(`Bill ${label(row)} saved`); await remind(); return; }
-      ls.set(null); fill({gutka:row.gutka,sno:nextNo(row.gutka,row.sno),date:row.date}); f.dirty=false; f.auto=true; hints(); f.l.el.querySelector('.lb').scrollTop=0; toast(`Bill ${label(row)} saved`); f.busy=false; if(!await remind()&&F===f) I('vehicle').focus();
+      ls.set(null); fill({gutka:row.gutka,sno:nextNo(row.gutka,row.sno),date:row.date}); f.dirty=false; f.auto=true; hints(); f.l.el.querySelector('.lb').scrollTop=0; toast(`Bill ${label(row)} saved`); f.busy=false; if(!await remind()&&F===f){ I('vehicle').focus(); if(micOn) startMic(); }
     } else {
       const id=f.old?f.old.id:newId(f.t), row={bill_id:null,match:null,...(f.old||{}),...r,id,src:'typed'}, ops=[{s:f.t,put:row}];
       if(f.bill){ row.bill_id=f.bill.id; row.match='manual'; if(f.bill['no_'+f.t]) ops.push({s:'bills',put:{...f.bill,['no_'+f.t]:null}}); }
@@ -557,19 +558,30 @@ function pickBill(){ const k=F.t, r=F.old; let q=''; const l=openLayer(head('Cho
 
 /* ================================================= voice entry (Chrome's speech service, needs internet) */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec=null;
-function stopMic(){ if(rec){ const x=rec; rec=null; x.dead=true; try{ x.abort(); }catch(_){ } micOff(); } }
-function micOff(){ document.querySelectorAll('.mic').forEach(b=>{ b.classList.remove('on'); b.setAttribute('aria-label','Speak'); }); }
+/* V = one listening session. The phone ends speech at every pause, so we start again until "ok", a tap on the mic, or save. */
+let V=null;
+const IDLE=180000;
+function stopMic(){ if(!V) return; const v=V; V=null; clearTimeout(v.t); v.dead=true; try{ v.rec&&v.rec.abort(); }catch(_){ } v.wake&&v.wake.release().catch(()=>{}); document.querySelectorAll('.mic').forEach(b=>{ b.classList.remove('on'); b.setAttribute('aria-label','Speak'); }); }
+const sayBar=h=>{ const s=$('#sug'); if(s){ s.innerHTML=h; s.scrollLeft=0; } };
 async function mic(){
-  if(rec){ rec.stop(); return; }
-  if(!M.voiceSeen){ const f=F, a=await ask('Speak the bill',`Say each field name, then its value, in one go:\n\n"Gaadi CG 04 JC 7653, party shyam traders, product dhan mota, bags 300, location purana hafar, gross 30000, tare 10000, RST 6155"\n\nOr tap one field, then the mic, and say only that value.\n\nSay numbers in English. It needs internet, and Google's speech service turns the voice into text.`,[['Start speaking','pri'],['Not now']]); if(a!==0||F!==f) return; await write([],{voiceSeen:1}); }
-  const f=F, x=new SR(); let text='', err=''; rec=x; x.lang='en-IN'; x.interimResults=true; x.continuous=false; x.maxAlternatives=1;
-  const s=$('#sug'), b=f.l.el.querySelector('.mic'); s.scrollLeft=0; s.innerHTML='<span class="note">Listening. Speak now.</span>'; b.classList.add('on'); b.setAttribute('aria-label','Stop listening');
-  x.onresult=e=>{ if(x.dead) return; text=[...e.results].map(r=>r[0].transcript).join(' ').trim(); s.innerHTML=`<span class="heard">${esc(text.slice(-90))}</span>`; };
+  if(V){ V.finish=true; if(V.text) try{ V.rec.stop(); return; }catch(_){ } stopMic(); sayBar('<span class="note">Mic is off</span>'); return; }
+  if(M.voiceSeen!==2){ const f=F, a=await ask('Speak the bill',`Say each field name, then its value:\n\n"Gaadi CG 04 JC 7653, party shyam traders, product dhan mota, bags 300, location purana hafar, gross 30000, tare 10000, RST 6155"\n\nOr tap one field, then the mic, and say only that value.\n\nYou can pause. The mic stays on until you say "OK" or tap it again. Say numbers in English. It needs internet, and Google's speech service turns the voice into text.`,[['Start speaking','pri'],['Not now']]); if(a!==0||F!==f) return; await write([],{voiceSeen:2}); }
+  startMic(); }
+function startMic(){ V={f:F,buf:'',done:{},hold:'',text:'',last:Date.now(),fails:0}; const v=V, b=F.l.el.querySelector('.mic'); b.classList.add('on'); b.setAttribute('aria-label','Stop listening'); sayBar('<span class="note">Listening. Say "OK" when finished.</span>');
+  navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>{ v.dead?w.release():v.wake=w; }).catch(()=>{}); listen(v); }
+function listen(v){ if(v.dead) return; const x=v.rec=new SR(), t0=Date.now(); let err=''; v.text=''; x.lang='en-IN'; x.interimResults=true; x.continuous=false; x.maxAlternatives=1;
+  x.onresult=e=>{ if(v.dead) return; v.text=[...e.results].map(r=>r[0].transcript).join(' ').trim(); v.last=Date.now(); sayBar(`<span class="heard">${esc(v.text.slice(-90))}</span>`); };
   x.onerror=e=>{ err=e.error; };
-  x.onend=()=>{ if(x.dead) return; rec=null; micOff(); if(F!==f) return; if(text) return heard(text);
-    s.innerHTML=''; if(err!=='aborted') toast({'not-allowed':'Microphone is blocked. Allow it in Chrome: site settings, Microphone.','service-not-allowed':'Voice typing is not available in this phone.',network:'Voice needs internet. Please type this one.','audio-capture':'No microphone found.'}[err]||'Did not hear anything. Tap the mic and try again.',{err:1}); };
-  try{ x.start(); }catch(e){ stopMic(); toast('Microphone could not start. Try again.',{err:1}); } }
+  x.onend=()=>{ if(v.dead||F!==v.f) return stopMic(); const raw=v.text, m=/(^|\s)(ok|okay|okey)[\s.,!]*$/i.exec(raw), said=m?raw.slice(0,m.index).trim():raw; v.text='';
+    const stop={'not-allowed':'Microphone is blocked. Allow it in Chrome: site settings, Microphone.','service-not-allowed':'Voice typing is not available in this phone.',network:'Voice needs internet. Please type this one.','audio-capture':'No microphone found.'}[err];
+    if(said) heard(said,v);
+    if(stop&&!raw){ stopMic(); sayBar(''); toast(stop,{err:1}); return; }
+    if(m||v.finish){ stopMic(); if(!said) sayBar('<span class="note">Mic is off. Check the entry and save.</span>'); return; }
+    if(Date.now()-v.last>IDLE){ stopMic(); sayBar('<span class="note">Mic switched off after 3 minutes of silence</span>'); return; }
+    v.fails = !raw&&Date.now()-t0<400 ? v.fails+1 : 0; if(v.fails>6){ stopMic(); sayBar(''); toast('Microphone keeps stopping. Close other apps using it and try again.',{err:1}); return; }
+    v.t=setTimeout(()=>listen(v),v.fails?400:60); };
+  try{ x.start(); }catch(e){ stopMic(); sayBar(''); toast('Microphone could not start. Try again.',{err:1}); } }
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopMic(); });
 /* number words to digits: "six hundred fifty five" = 655, "six one five five" = 6 1 5 5, "37 thousand 370" = 37370 */
 const NW={zero:0,oh:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fourty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
 const SC={hundred:100,sau:100,thousand:1000,hazar:1000,hazaar:1000,lakh:100000,lac:100000};
@@ -600,23 +612,24 @@ function spokenValue(k,tok){ const x=FX(k), txt=tok.join(' ').trim(); if(!txt) r
   return x.ac?known(k,txt)||txt:txt; }
 const KEY=[['vehicle',/^(gaadi|gadi|gari|gaddi|vehicle|truck)$/],['party',/^(party|parti)$/],['product',/^(product|products|maal)$/],['bags',/^(bags?|bori|bora|katta)$/],['location',/^(location|jagah)$/],['gross',/^(gross|grass)$/],['tare',/^(tare|tear|tyre|tire|tair|tier)$/],['net',/^net$/],['rst',/^(rst|arrest)$/],['remark',/^(remarks?)$/],['date',/^(date|tarikh)$/],['gutka',/^(gutka|gutkha)$/],['sno',/^(serial)$/]];
 /* whole sentence to fields; null when no field name was spoken */
-function parseSpeech(text){ let t=text.toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/[,;:!?"]|\.(?!\d)/g,' ').replace(/\br\s*s\s*t\b/g,'rst').replace(/(\d)(bags?|bori)\b/g,'$1 $2'); const tok=digits(t.split(/\s+/).filter(Boolean)), N=w=>/^\d+(\.\d+)?$/.test(w||''), out={}; let cur=null, any=false, lead=[];
-  for(let i=0;i<tok.length;i++){ const w=tok[i]; let k=(KEY.find(x=>x[1].test(w))||[])[0]; const num=/^(number|no|nos|nambar)$/.test(tok[i+1]||'')?1:0;
-    if(cur==='remark') k=null;
+function parseSpeech(text){ let t=text.toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/[,;:!?"]|\.(?!\d)/g,' ').replace(/\br\s*s\s*t\b/g,'rst').replace(/(\d)(bags?|bori)\b/g,'$1 $2'); const tok=digits(t.split(/\s+/).filter(Boolean)), N=w=>/^\d+(\.\d+)?$/.test(w||''), out={}; let cur=null, any=false, rem=false, lead=[];
+  for(let i=0;i<tok.length;i++){ const w=tok[i]; if(w==='|'){ rem=false; continue; } let k=(KEY.find(x=>x[1].test(w))||[])[0]; const num=/^(number|no|nos|nambar)$/.test(tok[i+1]||'')?1:0;
+    if(rem) k=null;
     if(k==='bags'){ if(N(tok[i+1+num])); else if(N(tok[i-1])){ const a=cur?out[cur]:lead; a.pop(); out.bags=[tok[i-1]]; any=true; cur='_'; out._=[]; continue; } else k=null; }
     else if(k&&/^(gross|tare|net|rst|gutka|sno)$/.test(k)&&!N(tok[i+1+num])) k=null;
-    if(k){ if(!F.fs.some(f=>f[0]===k)){ cur='_'; out._=[]; } else { cur=k; out[k]=[]; } any=true; i+=num; continue; }
+    if(k){ if(!F.fs.some(f=>f[0]===k)){ cur='_'; out._=[]; } else { cur=k; out[k]=[]; rem=k==='remark'; } any=true; i+=num; continue; }
     (cur?out[cur]:lead).push(w); }
-  delete out._; return {any,out,lead,tok}; }
-function heard(text){ const p=parseSpeech(text), set=[]; let miss=[];
+  delete out._; return {any,out,lead,tok,cur}; }
+function heard(text,v){ const set=[]; let miss=[], p=parseSpeech(v.buf?v.buf+' '+text:(v.hold?v.hold+' ':'')+text);
+  if(p.any){ v.buf=(v.buf?v.buf+' ':v.hold?v.hold+' ':'')+text+(p.cur==='remark'?' |':''); v.hold=''; }
   if(F.isB&&/^(this )?(bill )?(is )?cancel(l?ed)?( bill)?$/.test(text.toLowerCase().trim())){ I('remark').value='cancel'; I('remark').classList.add('said'); F.dirty=true; hints(); draft(); $('#sug').innerHTML='<span class="note">Marked as cancelled. Tap Save.</span>'; return; }
-  let one=null; if(!p.any){ one=F.cur; if(!one){ $('#sug').innerHTML=''; toast('Tap a field first, or say the field name, like "bags 300"',{err:1}); return; } p.out[one]=p.tok; }
+  let one=null; if(!p.any){ one=F.cur; if(one==='vehicle'){ const c=p.tok.join('').toUpperCase(); if(/^[A-Z]{2}\d{1,2}([A-Z]{1,3}\d{0,3})?$/.test(c)&&!REGNO.test(c)){ v.hold=p.tok.join(' '); I('vehicle').value=c; sayBar('<span class="note">Say the rest of the vehicle no.</span>'); return; } } v.hold=''; if(!one){ $('#sug').innerHTML=''; toast('Tap a field first, or say the field name, like "bags 300"',{err:1}); return; } p.out[one]=p.tok; }
   else if(p.lead.length&&!p.out.vehicle&&p.lead.join('').replace(/\D/g,'').length>=3) p.out.vehicle=p.lead;
   const keys=F.fs.map(f=>f[0]).filter(k=>p.out[k]&&!FX(k).ro);
-  for(const k of keys){ const v=spokenValue(k,p.out[k]), el=I(k); if(v===null){ miss.push(F.fs.find(f=>f[0]===k)[1]); continue; } const old=el.value; el.value=v; el.classList.remove('pre','err'); if(!commit(k)){ el.value=old; el.classList.remove('err'); if(k==='date'){ F.iso=parseDate(old,F.ref)||null; lab(); } miss.push(F.fs.find(f=>f[0]===k)[1]); continue; } el.classList.add('said'); if(k==='sno') F.auto=false; set.push(k); }
+  for(const k of keys){ const sig=p.out[k].join(' '); if(p.any){ if(v.done[k]===sig) continue; if(!sig) continue; v.done[k]=sig; } const val=spokenValue(k,p.out[k]), el=I(k); if(val===null){ miss.push(F.fs.find(f=>f[0]===k)[1]); continue; } const old=el.value; el.value=val; el.classList.remove('pre','err'); if(!commit(k)){ el.value=old; el.classList.remove('err'); if(k==='date'){ F.iso=parseDate(old,F.ref)||null; lab(); } miss.push(F.fs.find(f=>f[0]===k)[1]); continue; } el.classList.add('said'); if(k==='sno') F.auto=false; set.push(k); }
   calc(); if(set.length) F.dirty=true; if(set.some(k=>FX(k).w)&&!F.w) onF({target:F.l.el.querySelector('[data-f=wt]')}); hints(); draft();
-  if(one&&set.length){ const i=F.fs.findIndex(f=>f[0]===one), nx=F.fs.slice(i+1).find(([,,,x])=>!x.ro&&(!x.w||F.w)); if(nx){ I(nx[0]).focus(); I(nx[0]).closest('.f').scrollIntoView({block:'center'}); } } else if(set.length){ document.activeElement&&document.activeElement.blur(); F.l.el.querySelector('.lb').scrollTop=0; }
-  $('#sug').innerHTML=`<span class="heard"><b>Heard:</b> ${esc(text.slice(0,110))}</span>`; $('#sug').scrollLeft=0;
+  if(one&&set.length){ const i=F.fs.findIndex(f=>f[0]===one), nx=F.fs.slice(i+1).find(([,,,x])=>!x.ro&&(!x.w||F.w)); if(nx){ I(nx[0]).focus(); I(nx[0]).closest('.f').scrollIntoView({block:'center'}); } } else if(set.length){ document.activeElement&&document.activeElement.blur(); I(set.at(-1)).closest('.f').scrollIntoView({block:'center'}); }
+  $('#sug').innerHTML=`<span class="heard"><b>Heard:</b> ${esc(text.slice(-110))}</span>`; $('#sug').scrollLeft=0;
   if(miss.length) toast(`Not understood: ${miss.join(', ')}`,{err:1}); }
 
 /* ================================================= Excel reminder */
