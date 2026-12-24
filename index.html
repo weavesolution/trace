@@ -160,7 +160,7 @@ a{color:var(--green)}
 'use strict';
 /* TRACE - Transport Records And Consignment Entry. Weave Solutions, https://weavesolution.com/
    All data stays in this phone (IndexedDB "trace_billbook"). Nothing is sent anywhere. */
-const VERSION = '2.5';
+const VERSION = '2.6';
 const REMIND = 100;                       // Excel reminder after this many new bills / register entries
 const NOT_IN = 'NOT IN REGISTER';
 const KINDS = ['gaadi','aavak'];
@@ -566,13 +566,13 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
    The phone ends speech at every pause, so listening restarts until "stop" or a tap on the mic. */
 let V=null;
 const IDLE=180000;
-const SEQ=()=>F.fs.map(f=>f[0]).filter(k=>!['gutka','sno','net'].includes(k));
+const SEQ=()=>F.fs.map(f=>f[0]).filter(k=>!['gutka','sno','net','date','remark'].includes(k));
 function stopMic(){ if(!V) return; const v=V; V=null; clearTimeout(v.t); v.dead=true; try{ v.rec&&v.rec.abort(); }catch(_){ } v.wake&&v.wake.release().catch(()=>{});
   document.querySelectorAll('.f.cur').forEach(x=>x.classList.remove('cur')); document.querySelectorAll('.mic').forEach(b=>{ b.classList.remove('on'); b.setAttribute('aria-label','Speak'); }); }
 const sayBar=h=>{ const s=$('#sug'); if(s){ s.innerHTML=h; s.scrollLeft=0; } };
 async function mic(){
   if(V){ stopMic(); sayBar('<span class="note">Mic is off</span>'); return; }
-  if(M.voiceSeen!==3){ const f=F, a=await ask('Speak the bill',`Say the boxes in this order, with "dot" after each one:\n${SEQ().map(k=>F.fs.find(x=>x[0]===k)[1]).join(', ')}\n\n"17 dot 06ad4458 dot shyam traders dot dot 300 dot dot 30000 dot 10000 dot 6155 dot dot save"\n\ndot (or next) alone: keep the box as it is, go next\nback: go back one box and clear it\nblank: clear this box, go next\nsave: save the bill\ncancel bill: save as cancelled\nstop: mic off\n\nDate: say only the day. Vehicle: 06ad4458 means CG06AD4458; for other states say the full number. Numbers in English. It needs internet, and Google's speech service turns the voice into text.`,[['Start speaking','pri'],['Not now']]); if(a!==0||F!==f) return; await write([],{voiceSeen:3}); }
+  if(M.voiceSeen!==4){ const f=F, a=await ask('Speak the bill',`Say one box in one breath, then pause. The pause moves to the next box:\n${SEQ().map(k=>F.fs.find(x=>x[0]===k)[1]).join(', ')}\n\n"06ad4458" … "sai hanumant rajim" … "sortex rice rr" … "1200" … "purana" … "40530" … "10400" … "6234" … "save"\n\nskip: keep the box as it is, go next\nsame: same as the last bill\nback: go back one box and clear it\nsave: save the bill\ndate 17: change the date\ncancel bill: save as cancelled\nstop: mic off\n\nLocation: new, purana, mill, naya mill. Vehicle: 06ad4458 means CG06AD4458; for other states say the full number. One buzz = box filled, two buzzes = say it again.`,[['Start speaking','pri'],['Not now']]); if(a!==0||F!==f) return; await write([],{voiceSeen:4}); }
   startMic(); }
 function startMic(){ const ae=document.activeElement, at=ae&&ae.dataset&&ae.dataset.k, i=at&&at===F.tapped?SEQ().indexOf(at):-1; F.tapped=null; ae&&ae.blur&&ae.blur();
   V={f:F,idx:Math.max(0,i),buf:[],live:'',last:Date.now(),fails:0,q:Promise.resolve(),lang:'en-IN',quiet:0,errs:{}}; const v=V, b=F.l.el.querySelector('.mic'); b.classList.add('on'); b.setAttribute('aria-label','Stop listening'); showCur(v);
@@ -580,7 +580,7 @@ function startMic(){ const ae=document.activeElement, at=ae&&ae.dataset&&ae.data
 function showCur(v,msg,hearing){ if(v.dead||F!==v.f) return; const s=SEQ(), k=s[v.idx]; F.l.el.querySelectorAll('.f.cur').forEach(x=>x.classList.remove('cur'));
   if(k){ const el=I(k).closest('.f'); el.classList.add('cur'); if(v.shown!==k){ v.shown=k; el.scrollIntoView({block:'center'}); } }
   const words=msg||[...v.buf,v.live].filter(Boolean).join(' ')||(hearing?'Hearing you…':'Listening…');
-  sayBar(`<span class="vk">${k?`<small>${v.idx+1}/${s.length}</small>${esc(F.fs.find(f=>f[0]===k)[1])}`:'Say "save"'}</span><span class="heard${msg?' no':''}">${esc(words)}</span>`); }
+  sayBar(`<span class="vk">${k?`<small>${v.idx+1}/${s.length}</small>${esc(F.fs.find(f=>f[0]===k)[1])}`:'Say "save"'}<small style="margin-left:8px">${F.iso?shortD(F.iso).slice(0,5):''}</small></span><span class="heard${msg?' no':''}">${esc(words)}</span>`); }
 function listen(v){ if(v.dead) return; const x=v.rec=new SR(), t0=Date.now(), got=new Set(); let err='', any=false; v.live=''; x.lang=v.lang;
   x.onaudiostart=()=>{ if(!v.buf.length&&!v.msg) showCur(v); }; x.onspeechstart=()=>{ v.quiet=0; if(!v.buf.length&&!v.live) showCur(v,'',1); }; x.interimResults=true; x.continuous=false; x.maxAlternatives=1;
   x.onresult=e=>{ if(v.dead) return; any=true; let fin='', live=''; for(let i=e.resultIndex||0;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal){ if(!got.has(i)){ got.add(i); fin+=' '+r[0].transcript; } } else live+=' '+r[0].transcript; }
@@ -599,30 +599,54 @@ function listen(v){ if(v.dead) return; const x=v.rec=new SR(), t0=Date.now(), go
   try{ x.start(); }catch(e){ stopMic(); sayBar(''); toast('Microphone could not start. Try again.',{err:1}); } }
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopMic(); });
 /* words to commands. Every "." counts as dot, because Google often writes "dot" as a full stop. */
-/* Google writes "dot" in many ways: "dot", "Dot.", ".", "doubt", "dart", "that", "डॉट", or glued to a number ("17dot"). "next" works the same as dot. */
-const DOTW=/^(d+[aou]+[uwh]*t+[sh]?e?|dh?o+t+|dott|doubt|dought|daught|dote|dotted|dots|dart|that|dhat|thot|next|nekst|agla|डॉट|डोट|डाट|डॉट्स|नेक्स्ट|अगला)$/;
-const CMD={back:'§back',bak:'§back',बैक:'§back',blank:'§blank',blanc:'§blank',ब्लैंक:'§blank',save:'§save',saved:'§save',सेव:'§save',stop:'§stop',स्टॉप:'§stop'};
-function vtok(text){ const t=(' '+text.toLowerCase()+' ').replace(/(\d),(?=\d)/g,'$1').replace(/(\d)(dot|dart|doubt|next)\b/g,'$1 $2').replace(/\b(bill cancel(?:l?ed)?|cancel(?:l?ed)? (?:the )?bill)\b/g,' §cancel ').replace(/\bfull ?stop\b/g,' §dot ').replace(/[.।]/g,' §p ').replace(/[^\p{L}\p{M}\p{N}§\s]/gu,' ');
-  const o=[]; for(const w of t.split(/\s+/).filter(Boolean)){ const word=DOTW.test(w); if(w==='§p'){ if(!o.spoken) o.push('§dot'); o.spoken=false; continue; } o.spoken=word; o.push(word?'§dot':CMD[w]||w); }
-  return o; }
+/* One breath = one box. Commands: skip, same, back, blank, save, date <day>, cancel bill, stop. */
+const SKIPW=/^(skip+|skeep|scip|skips|skipped|keep|khali|d+[aou]+[uwh]*t+[sh]?e?|dh?o+t+|dott|doubt|dart|next|स्किप|डॉट|नेक्स्ट)$/;
+const CMD={same:'§same',sem:'§same',saim:'§same',seme:'§same',सेम:'§same',back:'§back',bak:'§back',बैक:'§back',blank:'§blank',blanc:'§blank',ब्लैंक:'§blank',save:'§save',saved:'§save',सेव:'§save',stop:'§stop',स्टॉप:'§stop',date:'§date',tarikh:'§date',tareekh:'§date',डेट:'§date'};
+const LOCS={'new':'naya hafar karai',naya:'naya hafar karai',nya:'naya hafar karai','new hafar karai':'naya hafar karai',purana:'purana hafar karai',puraana:'purana hafar karai',old:'purana hafar karai',mill:'mill mai','mil':'mill mai','new mill':'naya mill mai','naya mill':'naya mill mai'};
+function vtok(text){ const t=(' '+text.toLowerCase()+' ').replace(/(\d),(?=\d)/g,'$1').replace(/\b(bill cancel(?:l?ed)?|cancel(?:l?ed)? (?:the )?bill)\b/g,' §cancel ').replace(/[^\p{L}\p{M}\p{N}§\s]/gu,' ');
+  return t.split(/\s+/).filter(Boolean).map(w=>CMD[w]||(SKIPW.test(w)?'§skip':w)); }
 function take(v,text){ if(v.dead||top_()!==v.f.l) return; v.q=v.q.then(()=>feed(v,vtok(text))).catch(e=>console.error(e)); }
-async function feed(v,toks){ let msg='';
-  for(const w of toks){ if(v.dead||F!==v.f||top_()!==v.f.l) return; const n=SEQ().length;
-    if(w==='§dot'){ if(apply(v)){ msg=''; nextBox(v); } else msg=v.err; }
-    else if(w==='§back'){ msg=''; if(v.buf.length) v.buf=[]; else { v.idx=Math.max(0,v.idx-1); clearBox(SEQ()[v.idx]); } }
-    else if(w==='§blank'){ msg=''; v.buf=[]; if(v.idx<n) clearBox(SEQ()[v.idx]); nextBox(v); }
-    else if(w==='§stop'){ if(v.buf.length&&!apply(v)){ showCur(v,v.err); } stopMic(); if(!v.err) sayBar('<span class="note">Mic is off. Check the bill and save.</span>'); return; }
-    else if(w==='§save'||w==='§cancel'){ if(w==='§cancel'){ if(!F.isB) continue; v.buf=[]; I('remark').value='cancel'; F.dirty=true; } else if(v.buf.length&&!apply(v)){ msg=v.err; continue; } await vSave(v); return; }
-    else v.buf.push(w); }
-  showCur(v,msg); }
-function nextBox(v){ v.idx=Math.min(SEQ().length,v.idx+1); const k=SEQ()[v.idx]; if(k&&FX(k).w&&!F.w) onF({target:F.l.el.querySelector('[data-f=wt]')}); }
+const buzz=(bad)=>{ try{ navigator.vibrate&&navigator.vibrate(bad?[70,90,70]:30); }catch(_){ } };
+const isNum=k=>!!(FX(k).num||k==='rst');
+function put(k,val){ const el=I(k); if(!el||val===null||val===undefined||val==='') return false; const old=el.value, wasPre=el.classList.contains('pre'); el.value=val; el.classList.remove('pre','err');
+  if(commit(k)){ el.classList.add('said'); calc(); F.dirty=true; hints(); draft(); return true; }
+  el.value=old; el.classList.remove('err'); if(wasPre) el.classList.add('pre'); if(k==='date'){ F.iso=parseDate(old,F.ref)||null; lab(); } return false; }
+function prevRow(){ if(!V) return null; if(V.f.isB) return D.bills.get(M.lastBill)||null; return [...D[V.f.t].values()].sort((a,b)=>b.id-a.id)[0]||null; }
+async function feed(v,toks){ v.msg='';
+  for(let i=0;i<toks.length;i++){ const w=toks[i]; if(v.dead||F!==v.f||top_()!==v.f.l) return;
+    if(w[0]!=='§'){ v.buf.push(w); continue; }
+    if(w==='§date'){ const d=[]; while(i+1<toks.length&&(/^\d+(st|nd|rd|th)?$/.test(toks[i+1])||MON.includes(toks[i+1].slice(0,3)))) d.push(toks[++i]); if(v.buf.length) fillBox(v);
+      if(put('date',spokenValue('date',digits(d)))) buzz(); else { v.msg='Date not understood. Say "date" and the day again.'; buzz(1); } continue; }
+    if(w==='§back'){ if(v.buf.length) v.buf=[]; else { v.idx=Math.max(0,v.idx-1); clearBox(SEQ()[v.idx]); } v.msg=''; continue; }
+    if(v.buf.length) fillBox(v);
+    if(w==='§skip'){ nextBox(v); buzz(); }
+    else if(w==='§same'){ const k=SEQ()[v.idx], p=prevRow(); if(k&&p&&has(p[k])){ put(k,raw(p[k])); } nextBox(v); buzz(); }
+    else if(w==='§blank'){ if(v.idx<SEQ().length) clearBox(SEQ()[v.idx]); nextBox(v); buzz(); }
+    else if(w==='§stop'){ stopMic(); sayBar(v.msg?`<span class="heard no">${esc(v.msg)}</span>`:'<span class="note">Mic is off. Check the bill and save.</span>'); return; }
+    else if(w==='§save'||w==='§cancel'){ if(w==='§cancel'){ if(!F.isB) continue; I('remark').value='cancel'; F.dirty=true; } await vSave(v); return; } }
+  if(v.buf.length) fillBox(v);
+  showCur(v,v.msg); }
+function nextBox(v,to){ v.idx=Math.min(SEQ().length,to??v.idx+1); const k=SEQ()[v.idx]; if(k&&FX(k).w&&!F.w) onF({target:F.l.el.querySelector('[data-f=wt]')}); }
+function nextNum(v){ const s=SEQ(); for(let j=v.idx;j<s.length;j++) if(isNum(s[j])) return j; return -1; }
 function clearBox(k){ const el=I(k); if(!el) return; el.value=''; el.classList.remove('pre','said','err'); if(k==='date'){ F.iso=null; lab(); } F.dirty=true; calc(); hints(); draft(); }
-function apply(v){ const k=SEQ()[v.idx]; v.err=''; if(!k||!v.buf.length){ v.buf=[]; return true; }
-  const name=F.fs.find(f=>f[0]===k)[1], val=spokenValue(k,digits(v.buf)), el=I(k), old=el.value; v.buf=[];
-  if(val!==null){ el.value=val; el.classList.remove('pre','err'); if(commit(k)){ el.classList.add('said'); calc(); F.dirty=true; hints(); draft(); return true; } el.value=old; el.classList.remove('err'); if(k==='date'){ F.iso=parseDate(old,F.ref)||null; lab(); } }
-  v.err=`${name} not understood. Say it again.`; return false; }
+/* fill the current box from v.buf; stays on the box when it does not fit; extra numbers go on to the next number boxes */
+function fillBox(v){ const s=SEQ(), k=s[v.idx]; if(!k){ v.buf=[]; return; } const said=v.buf.slice(), toks=digits(v.buf), name=F.fs.find(f=>f[0]===k)[1]; v.buf=[];
+  const bad=m=>{ v.msg=m; buzz(1); }, ok=()=>{ v.msg=''; buzz(); }, numOnly=w=>/^\d+(\.\d+)?$/.test(w);
+  const more=list=>{ for(const n of list){ const j=nextNum(v); if(j<0) break; nextBox(v,j); if(!put(s[j],n)){ bad(`${F.fs.find(f=>f[0]===s[j])[1]} not understood. Say it again.`); return; } nextBox(v); } };
+  if(isNum(k)){ const nums=toks.filter(numOnly); if(!nums.length) return bad(`${name} needs a number. Say it again.`);
+    const list=k==='rst'||nums.every(x=>x.length<=2)?[nums.join('')]:nums; // "sixty one fifty five" = 6155
+    if(!put(k,list[0])) return bad(`${name} not understood. Say it again.`); nextBox(v); ok(); more(list.slice(1)); return; }
+  if(k==='vehicle'){ const j=t=>t.join('').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^O(?=\d)/,'0'), all=j(toks);
+    if(/\d/.test(all)&&/^([A-Z]{2})?\d{1,2}[A-Z]{0,3}$/.test(all)){ v.buf=said; v.msg='Say the rest of the vehicle no.'; return; }
+    for(let n=toks.length-1;n>=1;n--){ const c=j(toks.slice(0,n)), rest=toks.slice(n); if(/^([A-Z]{2})?\d{1,2}[A-Z]{1,3}\d{3,4}$/.test(c)&&/\p{L}/u.test(rest.join(''))){ put(k,spokenValue(k,toks.slice(0,n))); nextBox(v); ok(); v.buf=rest; fillBox(v); return; } }
+    if(!put(k,spokenValue(k,toks))) return bad('Vehicle no. not understood. Say it again.'); nextBox(v); ok(); return; }
+  /* party, product, location */
+  let t=toks.slice(); const tail=[]; while(t.length>1&&/^\d{2,}$/.test(t.at(-1))&&!known(k,t.join(' '))) tail.unshift(t.pop());
+  const txt=t.join(' '); if(!/\p{L}/u.test(txt)) return bad(`${name} needs a name, not a number. Say it again.`);
+  const val=k==='location'&&LOCS[txt]?((AC().location||[]).find(e=>e.v.toLowerCase()===LOCS[txt])||{v:LOCS[txt]}).v:spokenValue(k,t);
+  if(!put(k,val)) return bad(`${name} not understood. Say it again.`); nextBox(v); ok(); if(tail.length) more(tail); }
 async function vSave(v){ const f=F, sno=f.isB?I('sno').value:null; const ok=await saveForm(false,true); if(v.dead||F!==f) return;
-  if(ok){ v.idx=0; v.buf=[]; v.shown=null; showCur(v,`Saved. Next bill: ${I('sno').value===sno?'':'S. no. '+I('sno').value}`); return; }
+  if(ok){ v.idx=0; v.buf=[]; v.shown=null; buzz(); showCur(v,`Saved. Next: S. no. ${I('sno').value}`); return; }
   const bad=f.l.el.querySelector('.f input.err'), i=bad?SEQ().indexOf(bad.dataset.k):-1; if(i>=0){ bad.blur(); v.idx=i; } showCur(v,i>=0?'Not saved. Check this box.':'Not saved.'); }
 /* number words to digits: "six hundred fifty five" = 655, "six one five five" = 6 1 5 5, "37 thousand 370" = 37370 */
 const NW={zero:0,oh:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fourty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
