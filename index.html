@@ -160,7 +160,7 @@ a{color:var(--green)}
 'use strict';
 /* TRACE - Transport Records And Consignment Entry. Weave Solutions, https://weavesolution.com/
    All data stays in this phone (IndexedDB "trace_billbook"). Nothing is sent anywhere. */
-const VERSION = '2.3';
+const VERSION = '2.4';
 const REMIND = 100;                       // Excel reminder after this many new bills / register entries
 const NOT_IN = 'NOT IN REGISTER';
 const KINDS = ['gaadi','aavak'];
@@ -575,19 +575,24 @@ async function mic(){
   if(M.voiceSeen!==3){ const f=F, a=await ask('Speak the bill',`Say the boxes in this order, with "dot" after each one:\n${SEQ().map(k=>F.fs.find(x=>x[0]===k)[1]).join(', ')}\n\n"17 dot 06ad4458 dot shyam traders dot dot 300 dot dot 30000 dot 10000 dot 6155 dot dot save"\n\ndot alone: keep the box as it is, go next\nback: go back one box and clear it\nblank: clear this box, go next\nsave: save the bill\ncancel bill: save as cancelled\nstop: mic off\n\nDate: say only the day. Vehicle: 06ad4458 means CG06AD4458; for other states say the full number. Numbers in English. It needs internet, and Google's speech service turns the voice into text.`,[['Start speaking','pri'],['Not now']]); if(a!==0||F!==f) return; await write([],{voiceSeen:3}); }
   startMic(); }
 function startMic(){ const ae=document.activeElement, at=ae&&ae.dataset&&ae.dataset.k, i=at&&at===F.tapped?SEQ().indexOf(at):-1; F.tapped=null; ae&&ae.blur&&ae.blur();
-  V={f:F,idx:Math.max(0,i),buf:[],live:'',last:Date.now(),fails:0,q:Promise.resolve()}; const v=V, b=F.l.el.querySelector('.mic'); b.classList.add('on'); b.setAttribute('aria-label','Stop listening'); showCur(v);
+  V={f:F,idx:Math.max(0,i),buf:[],live:'',last:Date.now(),fails:0,q:Promise.resolve(),lang:'en-IN',quiet:0,errs:{}}; const v=V, b=F.l.el.querySelector('.mic'); b.classList.add('on'); b.setAttribute('aria-label','Stop listening'); showCur(v);
   navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>{ v.dead?w.release():v.wake=w; }).catch(()=>{}); listen(v); }
-function showCur(v,msg){ if(v.dead||F!==v.f) return; const s=SEQ(), k=s[v.idx]; F.l.el.querySelectorAll('.f.cur').forEach(x=>x.classList.remove('cur'));
+function showCur(v,msg,hearing){ if(v.dead||F!==v.f) return; const s=SEQ(), k=s[v.idx]; F.l.el.querySelectorAll('.f.cur').forEach(x=>x.classList.remove('cur'));
   if(k){ const el=I(k).closest('.f'); el.classList.add('cur'); if(v.shown!==k){ v.shown=k; el.scrollIntoView({block:'center'}); } }
-  const words=msg||[...v.buf,v.live].filter(Boolean).join(' ');
+  const words=msg||[...v.buf,v.live].filter(Boolean).join(' ')||(hearing?'Hearing you…':'Listening…');
   sayBar(`<span class="vk">${k?`<small>${v.idx+1}/${s.length}</small>${esc(F.fs.find(f=>f[0]===k)[1])}`:'Say "save"'}</span><span class="heard${msg?' no':''}">${esc(words)}</span>`); }
-function listen(v){ if(v.dead) return; const x=v.rec=new SR(), t0=Date.now(), got=new Set(); let err='', any=false; v.live=''; x.lang='en-IN'; x.interimResults=true; x.continuous=false; x.maxAlternatives=1;
+function listen(v){ if(v.dead) return; const x=v.rec=new SR(), t0=Date.now(), got=new Set(); let err='', any=false; v.live=''; x.lang=v.lang;
+  x.onaudiostart=()=>{ if(!v.buf.length&&!v.msg) showCur(v); }; x.onspeechstart=()=>{ v.quiet=0; if(!v.buf.length&&!v.live) showCur(v,'',1); }; x.interimResults=true; x.continuous=false; x.maxAlternatives=1;
   x.onresult=e=>{ if(v.dead) return; any=true; let fin='', live=''; for(let i=e.resultIndex||0;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal){ if(!got.has(i)){ got.add(i); fin+=' '+r[0].transcript; } } else live+=' '+r[0].transcript; }
     v.live=live.trim(); v.last=Date.now(); if(fin.trim()) take(v,fin); else showCur(v); };
   x.onerror=e=>{ err=e.error; };
   x.onend=()=>{ if(v.dead||F!==v.f) return stopMic(); if(v.live){ const t=v.live; v.live=''; take(v,t); }
     const stop={'not-allowed':'Microphone is blocked. Allow it in Chrome: site settings, Microphone.','service-not-allowed':'Voice typing is not available in this phone.',network:'Voice needs internet. Please type this one.','audio-capture':'No microphone found.'}[err];
     if(stop&&!any){ stopMic(); sayBar(''); toast(stop,{err:1}); return; }
+    if(!any&&err==='language-not-supported'&&v.lang!=='en-US'){ v.lang='en-US'; }
+    else if(!any&&err==='no-speech'){ if(++v.quiet>=2) showCur(v,'No sound reaching the mic. Remove Bluetooth earphones and close apps using the mic.'); }
+    else if(!any&&err&&err!=='aborted'){ v.errs[err]=(v.errs[err]||0)+1; showCur(v,'Mic problem: '+err); if(v.errs[err]>=3){ stopMic(); sayBar(''); toast('Voice stopped. Problem: '+err+'. Send this word to Weave.',{err:1}); return; } }
+    else if(any) v.quiet=0;
     if(Date.now()-v.last>IDLE){ stopMic(); sayBar('<span class="note">Mic switched off after 3 minutes of silence</span>'); return; }
     v.fails = !any&&Date.now()-t0<400 ? v.fails+1 : 0; if(v.fails>6){ stopMic(); sayBar(''); toast('Microphone keeps stopping. Close other apps using it and try again.',{err:1}); return; }
     v.t=setTimeout(()=>listen(v),v.fails?400:60); };
