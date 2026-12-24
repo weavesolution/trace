@@ -119,6 +119,9 @@ h1,h2,h3,p{margin:0}
 .mic.on{background:var(--stamp);border-color:var(--stamp)!important;color:#fff!important;animation:mic 1.1s ease-in-out infinite}
 @keyframes mic{50%{box-shadow:0 0 0 7px rgba(168,50,31,.18)}}
 .heard{font-size:14px;line-height:18px;max-height:36px;overflow:hidden}
+.vk{flex:none;font-size:19px;font-weight:600;color:var(--green);white-space:nowrap}.vk small{font-size:13px;font-weight:400;color:var(--mute);margin-right:6px}
+.sug .vk+.heard{flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;max-height:none}.heard.no{color:var(--bad);font-weight:500}
+.f.cur input{border:2px solid var(--green);box-shadow:0 0 0 4px #cfe3d9}.f.cur label{color:var(--green);font-weight:600}
 .sug .chip{background:var(--green2);border-color:#C4DBD0}
 .warn{background:var(--bad2);color:#7C2415;border-radius:11px;padding:10px 12px;font-size:14px;margin-top:10px;display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .warn span{flex:1 1 150px}.warn button{flex:none;background:#fff;border-radius:8px;height:38px;padding:0 12px;font-weight:500;color:#7C2415;border:1px solid #E7BEB5}
@@ -157,7 +160,7 @@ a{color:var(--green)}
 'use strict';
 /* TRACE - Transport Records And Consignment Entry. Weave Solutions, https://weavesolution.com/
    All data stays in this phone (IndexedDB "trace_billbook"). Nothing is sent anywhere. */
-const VERSION = '2.2';
+const VERSION = '2.3';
 const REMIND = 100;                       // Excel reminder after this many new bills / register entries
 const NOT_IN = 'NOT IN REGISTER';
 const KINDS = ['gaadi','aavak'];
@@ -480,6 +483,7 @@ function openForm(o){ // o: {t:'bills'|'gaadi'|'aavak', id, bill, g, s}
   F={o,t,isB,fs,old,bill:o.bill,l,w,dirty:false,iso:null,ref:null,auto:!old&&!o.s,preset:!!o.g};
   fill(v); if(dr&&Object.entries(dr.v).some(([k,x])=>x&&!['gutka','sno','date','net'].includes(k))&&!D.bills.has(dr.saved)){ for(const [k,x] of Object.entries(dr.v)) if(I(k)) I(k).value=x; F.iso=parseDate(dr.v.date)||null; calc(); toast('Unfinished bill brought back'); }
   const E=l.el; E.addEventListener('input',e=>onIn(e.target)); E.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.dataset.k){ e.preventDefault(); if(commit(e.target.dataset.k)) nextF(e.target.dataset.k); } });
+  E.addEventListener('pointerdown',e=>{ if(e.target.dataset&&e.target.dataset.k) F.tapped=e.target.dataset.k; });
   E.addEventListener('focusin',e=>{ if(e.target.dataset.k){ F.cur=e.target.dataset.k; e.target.select(); sugg(e.target); } }); E.addEventListener('change',e=>{ if(e.target.dataset.k) commit(e.target.dataset.k); });
   E.querySelector('.lf').addEventListener('mousedown',e=>{ if(e.target.closest('.chip,.mic')) e.preventDefault(); });
   E.addEventListener('click',onF); hints(); const st=isB?(v.gutka?'vehicle':'gutka'):(o.bill?'bags':'vehicle'); if(!old) I(st).focus(); else $('#sug').innerHTML='';
@@ -514,7 +518,7 @@ function hints(){ const w=F.l.el.querySelector('#fw'); if(!w) return; const r=va
 function bestBill(kind,r){ const x=bills().filter(b=>isPending(b,kind)).map(b=>({b,s:candScore(r,b)})).filter(y=>y.s[0]<2).sort((a,b)=>cmpS(a.s,b.s))[0]; return x&&x.b; }
 async function onF(e){ const b=e.target.closest('[data-f]'); if(!b||!F||F.busy) return; const a=b.dataset.f;
   if(a==='mic') return mic();
-  const on=!!V; if(/^(save|cancel|clear|del|pickbill)$/.test(a)){ if(a==='save'&&V&&V.text){ const v=V, t=v.text.replace(/\s*\b(ok|okay)\W*$/i,''); stopMic(); if(t) heard(t,v); toast('Check the last words, then tap Save again'); return; } stopMic(); }
+  const on=!!V; if(/^(save|cancel|clear|del|pickbill)$/.test(a)) stopMic();
   if(a==='save') return saveForm(on);
   if(a==='cancel'){ I('remark').value='cancel'; F.dirty=true; return saveForm(on); }
   if(a==='pick'){ const k=b.dataset.k; I(k).value=b.dataset.v; I(k).classList.remove('pre','said'); F.dirty=true; if(commit(k)){ nextF(k); draft(); } return; }
@@ -524,7 +528,7 @@ async function onF(e){ const b=e.target.closest('[data-f]'); if(!b||!F||F.busy) 
   if(a==='clear'){ ls.set(null); const iso=F.iso; fill({gutka:F.isB?I('gutka').value:'',sno:F.isB?I('sno').value:'',date:iso}); F.dirty=false; hints(); I('vehicle').focus(); return; }
   if(a==='pickbill') return pickBill();
   if(a==='del') return delForm(); }
-async function saveForm(micOn){ if(!F||F.busy) return; for(const [k,,,x] of F.fs) if(!x.ro&&!commit(k,true)){ if(x.w&&!F.w) onF({target:F.l.el.querySelector('[data-f=wt]')}); I(k).focus(); return; }
+async function saveForm(micOn,voice){ if(!F||F.busy) return; for(const [k,,,x] of F.fs) if(!x.ro&&!commit(k,true)){ if(x.w&&!F.w) onF({target:F.l.el.querySelector('[data-f=wt]')}); I(k).focus(); return; }
   const f=F, r=values(); const bad=(k,m)=>{ I(k).classList.add('err'); I(k).focus(); toast(m,{err:1}); };
   if(f.isB){ if(!r.gutka) return bad('gutka','Enter the gutka no.'); if(!r.sno) return bad('sno','Enter the S. no.'); if(!cancelled(r)&&!r.vehicle&&!r.party&&!r.product) return bad('vehicle','Enter vehicle, party or product. For a cancelled page tap "Cancelled bill".'); }
   else if(!r.vehicle&&!r.party) return bad('vehicle','Enter the vehicle no. or party');
@@ -536,9 +540,9 @@ async function saveForm(micOn){ if(!F||F.busy) return; for(const [k,,,x] of F.fs
       const id=f.old?f.old.id:newId('bills'), row={...(f.old||{}),...r,id}, ops=[{s:'bills',put:row}];
       if(f.old) for(const k of KINDS){ const g=linkOf(k).get(id); if(!g) continue; if(g.src==='same') ops.push(cancelled(row)?{s:k,del:g.id}:{s:k,put:{...g,date:r.date,vehicle:r.vehicle,party:r.party,product:r.product,bags:r.bags}}); else if(cancelled(row)) ops.push({s:k,put:{...g,bill_id:null,match:null}}); }
       await write(ops,f.old?{}:{cnt:{...M.cnt,bills:M.cnt.bills+1},lastBill:id}); await rematch();
-      if(f.old){ f.dirty=false; await back(); toast(`Bill ${label(row)} updated`); return; }
-      if(f.preset){ f.dirty=false; await back(); toast(`Bill ${label(row)} saved`); await remind(); return; }
-      ls.set(null); fill({gutka:row.gutka,sno:nextNo(row.gutka,row.sno),date:row.date}); f.dirty=false; f.auto=true; hints(); f.l.el.querySelector('.lb').scrollTop=0; toast(`Bill ${label(row)} saved`); f.busy=false; if(!await remind()&&F===f){ I('vehicle').focus(); if(micOn) startMic(); }
+      if(f.old){ f.dirty=false; await back(); toast(`Bill ${label(row)} updated`); return true; }
+      if(f.preset){ f.dirty=false; await back(); toast(`Bill ${label(row)} saved`); await remind(); return true; }
+      ls.set(null); fill({gutka:row.gutka,sno:nextNo(row.gutka,row.sno),date:row.date}); f.dirty=false; f.auto=true; hints(); f.l.el.querySelector('.lb').scrollTop=0; toast(`Bill ${label(row)} saved`); f.busy=false; if(!await remind()&&F===f){ if(!voice&&!micOn) I('vehicle').focus(); if(micOn) startMic(); } return true;
     } else {
       const id=f.old?f.old.id:newId(f.t), row={bill_id:null,match:null,...(f.old||{}),...r,id,src:'typed'}, ops=[{s:f.t,put:row}];
       if(f.bill){ row.bill_id=f.bill.id; row.match='manual'; if(f.bill['no_'+f.t]) ops.push({s:'bills',put:{...f.bill,['no_'+f.t]:null}}); }
@@ -558,30 +562,60 @@ function pickBill(){ const k=F.t, r=F.old; let q=''; const l=openLayer(head('Cho
 
 /* ================================================= voice entry (Chrome's speech service, needs internet) */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-/* V = one listening session. The phone ends speech at every pause, so we start again until "ok", a tap on the mic, or save. */
+/* Sequence voice entry. Boxes are filled in order; "dot" ends a box. Commands: dot, back, blank, save, cancel bill, stop.
+   The phone ends speech at every pause, so listening restarts until "stop" or a tap on the mic. */
 let V=null;
 const IDLE=180000;
-function stopMic(){ if(!V) return; const v=V; V=null; clearTimeout(v.t); v.dead=true; try{ v.rec&&v.rec.abort(); }catch(_){ } v.wake&&v.wake.release().catch(()=>{}); document.querySelectorAll('.mic').forEach(b=>{ b.classList.remove('on'); b.setAttribute('aria-label','Speak'); }); }
+const SEQ=()=>F.fs.map(f=>f[0]).filter(k=>!['gutka','sno','net'].includes(k));
+function stopMic(){ if(!V) return; const v=V; V=null; clearTimeout(v.t); v.dead=true; try{ v.rec&&v.rec.abort(); }catch(_){ } v.wake&&v.wake.release().catch(()=>{});
+  document.querySelectorAll('.f.cur').forEach(x=>x.classList.remove('cur')); document.querySelectorAll('.mic').forEach(b=>{ b.classList.remove('on'); b.setAttribute('aria-label','Speak'); }); }
 const sayBar=h=>{ const s=$('#sug'); if(s){ s.innerHTML=h; s.scrollLeft=0; } };
 async function mic(){
-  if(V){ V.finish=true; if(V.text) try{ V.rec.stop(); return; }catch(_){ } stopMic(); sayBar('<span class="note">Mic is off</span>'); return; }
-  if(M.voiceSeen!==2){ const f=F, a=await ask('Speak the bill',`Say each field name, then its value:\n\n"Gaadi CG 04 JC 7653, party shyam traders, product dhan mota, bags 300, location purana hafar, gross 30000, tare 10000, RST 6155"\n\nOr tap one field, then the mic, and say only that value.\n\nYou can pause. The mic stays on until you say "OK" or tap it again. Say numbers in English. It needs internet, and Google's speech service turns the voice into text.`,[['Start speaking','pri'],['Not now']]); if(a!==0||F!==f) return; await write([],{voiceSeen:2}); }
+  if(V){ stopMic(); sayBar('<span class="note">Mic is off</span>'); return; }
+  if(M.voiceSeen!==3){ const f=F, a=await ask('Speak the bill',`Say the boxes in this order, with "dot" after each one:\n${SEQ().map(k=>F.fs.find(x=>x[0]===k)[1]).join(', ')}\n\n"17 dot 06ad4458 dot shyam traders dot dot 300 dot dot 30000 dot 10000 dot 6155 dot dot save"\n\ndot alone: keep the box as it is, go next\nback: go back one box and clear it\nblank: clear this box, go next\nsave: save the bill\ncancel bill: save as cancelled\nstop: mic off\n\nDate: say only the day. Vehicle: 06ad4458 means CG06AD4458; for other states say the full number. Numbers in English. It needs internet, and Google's speech service turns the voice into text.`,[['Start speaking','pri'],['Not now']]); if(a!==0||F!==f) return; await write([],{voiceSeen:3}); }
   startMic(); }
-function startMic(){ V={f:F,buf:'',done:{},hold:'',text:'',last:Date.now(),fails:0}; const v=V, b=F.l.el.querySelector('.mic'); b.classList.add('on'); b.setAttribute('aria-label','Stop listening'); sayBar('<span class="note">Listening. Say "OK" when finished.</span>');
+function startMic(){ const ae=document.activeElement, at=ae&&ae.dataset&&ae.dataset.k, i=at&&at===F.tapped?SEQ().indexOf(at):-1; F.tapped=null; ae&&ae.blur&&ae.blur();
+  V={f:F,idx:Math.max(0,i),buf:[],live:'',last:Date.now(),fails:0,q:Promise.resolve()}; const v=V, b=F.l.el.querySelector('.mic'); b.classList.add('on'); b.setAttribute('aria-label','Stop listening'); showCur(v);
   navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>{ v.dead?w.release():v.wake=w; }).catch(()=>{}); listen(v); }
-function listen(v){ if(v.dead) return; const x=v.rec=new SR(), t0=Date.now(); let err=''; v.text=''; x.lang='en-IN'; x.interimResults=true; x.continuous=false; x.maxAlternatives=1;
-  x.onresult=e=>{ if(v.dead) return; v.text=[...e.results].map(r=>r[0].transcript).join(' ').trim(); v.last=Date.now(); sayBar(`<span class="heard">${esc(v.text.slice(-90))}</span>`); };
+function showCur(v,msg){ if(v.dead||F!==v.f) return; const s=SEQ(), k=s[v.idx]; F.l.el.querySelectorAll('.f.cur').forEach(x=>x.classList.remove('cur'));
+  if(k){ const el=I(k).closest('.f'); el.classList.add('cur'); if(v.shown!==k){ v.shown=k; el.scrollIntoView({block:'center'}); } }
+  const words=msg||[...v.buf,v.live].filter(Boolean).join(' ');
+  sayBar(`<span class="vk">${k?`<small>${v.idx+1}/${s.length}</small>${esc(F.fs.find(f=>f[0]===k)[1])}`:'Say "save"'}</span><span class="heard${msg?' no':''}">${esc(words)}</span>`); }
+function listen(v){ if(v.dead) return; const x=v.rec=new SR(), t0=Date.now(), got=new Set(); let err='', any=false; v.live=''; x.lang='en-IN'; x.interimResults=true; x.continuous=false; x.maxAlternatives=1;
+  x.onresult=e=>{ if(v.dead) return; any=true; let fin='', live=''; for(let i=e.resultIndex||0;i<e.results.length;i++){ const r=e.results[i]; if(r.isFinal){ if(!got.has(i)){ got.add(i); fin+=' '+r[0].transcript; } } else live+=' '+r[0].transcript; }
+    v.live=live.trim(); v.last=Date.now(); if(fin.trim()) take(v,fin); else showCur(v); };
   x.onerror=e=>{ err=e.error; };
-  x.onend=()=>{ if(v.dead||F!==v.f) return stopMic(); const raw=v.text, m=/(^|\s)(ok|okay|okey)[\s.,!]*$/i.exec(raw), said=m?raw.slice(0,m.index).trim():raw; v.text='';
+  x.onend=()=>{ if(v.dead||F!==v.f) return stopMic(); if(v.live){ const t=v.live; v.live=''; take(v,t); }
     const stop={'not-allowed':'Microphone is blocked. Allow it in Chrome: site settings, Microphone.','service-not-allowed':'Voice typing is not available in this phone.',network:'Voice needs internet. Please type this one.','audio-capture':'No microphone found.'}[err];
-    if(said) heard(said,v);
-    if(stop&&!raw){ stopMic(); sayBar(''); toast(stop,{err:1}); return; }
-    if(m||v.finish){ stopMic(); if(!said) sayBar('<span class="note">Mic is off. Check the entry and save.</span>'); return; }
+    if(stop&&!any){ stopMic(); sayBar(''); toast(stop,{err:1}); return; }
     if(Date.now()-v.last>IDLE){ stopMic(); sayBar('<span class="note">Mic switched off after 3 minutes of silence</span>'); return; }
-    v.fails = !raw&&Date.now()-t0<400 ? v.fails+1 : 0; if(v.fails>6){ stopMic(); sayBar(''); toast('Microphone keeps stopping. Close other apps using it and try again.',{err:1}); return; }
+    v.fails = !any&&Date.now()-t0<400 ? v.fails+1 : 0; if(v.fails>6){ stopMic(); sayBar(''); toast('Microphone keeps stopping. Close other apps using it and try again.',{err:1}); return; }
     v.t=setTimeout(()=>listen(v),v.fails?400:60); };
   try{ x.start(); }catch(e){ stopMic(); sayBar(''); toast('Microphone could not start. Try again.',{err:1}); } }
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopMic(); });
+/* words to commands. Every "." counts as dot, because Google often writes "dot" as a full stop. */
+const CMD={dot:'§dot',dott:'§dot',dart:'§dot',dat:'§dot',daat:'§dot',dut:'§dot',dought:'§dot',period:'§dot',back:'§back',bak:'§back',blank:'§blank',blanc:'§blank',save:'§save',saved:'§save',stop:'§stop'};
+function vtok(text){ const t=(' '+text.toLowerCase()+' ').replace(/(\d),(?=\d)/g,'$1').replace(/\b(bill cancel(?:l?ed)?|cancel(?:l?ed)? (?:the )?bill)\b/g,' §cancel ').replace(/\bfull ?stop\b/g,' §dot ').replace(/\./g,' §dot ').replace(/[,;:!?"'()]/g,' ');
+  return t.split(/\s+/).filter(Boolean).map(w=>CMD[w]||w); }
+function take(v,text){ if(v.dead||top_()!==v.f.l) return; v.q=v.q.then(()=>feed(v,vtok(text))).catch(e=>console.error(e)); }
+async function feed(v,toks){ let msg='';
+  for(const w of toks){ if(v.dead||F!==v.f||top_()!==v.f.l) return; const n=SEQ().length;
+    if(w==='§dot'){ if(apply(v)){ msg=''; nextBox(v); } else msg=v.err; }
+    else if(w==='§back'){ msg=''; if(v.buf.length) v.buf=[]; else { v.idx=Math.max(0,v.idx-1); clearBox(SEQ()[v.idx]); } }
+    else if(w==='§blank'){ msg=''; v.buf=[]; if(v.idx<n) clearBox(SEQ()[v.idx]); nextBox(v); }
+    else if(w==='§stop'){ if(v.buf.length&&!apply(v)){ showCur(v,v.err); } stopMic(); if(!v.err) sayBar('<span class="note">Mic is off. Check the bill and save.</span>'); return; }
+    else if(w==='§save'||w==='§cancel'){ if(w==='§cancel'){ if(!F.isB) continue; v.buf=[]; I('remark').value='cancel'; F.dirty=true; } else if(v.buf.length&&!apply(v)){ msg=v.err; continue; } await vSave(v); return; }
+    else v.buf.push(w); }
+  showCur(v,msg); }
+function nextBox(v){ v.idx=Math.min(SEQ().length,v.idx+1); const k=SEQ()[v.idx]; if(k&&FX(k).w&&!F.w) onF({target:F.l.el.querySelector('[data-f=wt]')}); }
+function clearBox(k){ const el=I(k); if(!el) return; el.value=''; el.classList.remove('pre','said','err'); if(k==='date'){ F.iso=null; lab(); } F.dirty=true; calc(); hints(); draft(); }
+function apply(v){ const k=SEQ()[v.idx]; v.err=''; if(!k||!v.buf.length){ v.buf=[]; return true; }
+  const name=F.fs.find(f=>f[0]===k)[1], val=spokenValue(k,digits(v.buf)), el=I(k), old=el.value; v.buf=[];
+  if(val!==null){ el.value=val; el.classList.remove('pre','err'); if(commit(k)){ el.classList.add('said'); calc(); F.dirty=true; hints(); draft(); return true; } el.value=old; el.classList.remove('err'); if(k==='date'){ F.iso=parseDate(old,F.ref)||null; lab(); } }
+  v.err=`${name} not understood. Say it again.`; return false; }
+async function vSave(v){ const f=F, sno=f.isB?I('sno').value:null; const ok=await saveForm(false,true); if(v.dead||F!==f) return;
+  if(ok){ v.idx=0; v.buf=[]; v.shown=null; showCur(v,`Saved. Next bill: ${I('sno').value===sno?'':'S. no. '+I('sno').value}`); return; }
+  const bad=f.l.el.querySelector('.f input.err'), i=bad?SEQ().indexOf(bad.dataset.k):-1; if(i>=0){ bad.blur(); v.idx=i; } showCur(v,i>=0?'Not saved. Check this box.':'Not saved.'); }
 /* number words to digits: "six hundred fifty five" = 655, "six one five five" = 6 1 5 5, "37 thousand 370" = 37370 */
 const NW={zero:0,oh:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fourty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
 const SC={hundred:100,sau:100,thousand:1000,hazar:1000,hazaar:1000,lakh:100000,lac:100000};
@@ -608,29 +642,9 @@ const MON=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','de
 function spokenValue(k,tok){ const x=FX(k), txt=tok.join(' ').trim(); if(!txt) return null;
   if(x.date){ const t=tok.map(w=>{ const m=MON.indexOf(w.slice(0,3)); return m>=0&&/^[a-z]+$/.test(w)?String(m+1):w.replace(/^(\d+)(st|nd|rd|th)$/,'$1'); }).filter(w=>/^[\d\/\-.]+$/.test(w)); const d=t.length?parseDate(t.join('/'),F.ref):null; return d?show(d):null; }
   if(x.num||k==='rst'||k==='gutka'){ const n=tok.filter(w=>/^\d+(\.\d+)?$/.test(w)).join(''); return n||null; }
-  if(k==='vehicle'){ let v=tok.join('').toUpperCase().replace(/[^A-Z0-9]/g,''); if((v.match(/\d/g)||[]).length>=3){ v=v.replace(/^([A-Z]{2})(\d)(?=[A-Z])/,'$10$2'); if(REGNO.test(v)) return v; const l=last4(v), m=l?[...new Set((AC().vehicle||[]).map(e=>nv(e.v)).filter(n=>n.length>7&&last4(n)===l))]:[]; return m.length===1?m[0]:v; } return known('vehicle',txt)||txt; }
+  if(k==='vehicle'){ let v=tok.join('').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^O(?=\d)/,'0'); if(/^\d{1,2}[A-Z]{1,3}\d{1,4}$/.test(v)) v='CG'+v;
+    if(/^[A-Z]{2}\d/.test(v)) return v.replace(/^([A-Z]{2})(\d)(?=[A-Z])/,'$10$2'); return /^\d{3,}$/.test(v)?v:txt; }
   return x.ac?known(k,txt)||txt:txt; }
-const KEY=[['vehicle',/^(gaadi|gadi|gari|gaddi|vehicle|truck)$/],['party',/^(party|parti)$/],['product',/^(product|products|maal)$/],['bags',/^(bags?|bori|bora|katta)$/],['location',/^(location|jagah)$/],['gross',/^(gross|grass)$/],['tare',/^(tare|tear|tyre|tire|tair|tier)$/],['net',/^net$/],['rst',/^(rst|arrest)$/],['remark',/^(remarks?)$/],['date',/^(date|tarikh)$/],['gutka',/^(gutka|gutkha)$/],['sno',/^(serial)$/]];
-/* whole sentence to fields; null when no field name was spoken */
-function parseSpeech(text){ let t=text.toLowerCase().replace(/(\d),(?=\d)/g,'$1').replace(/[,;:!?"]|\.(?!\d)/g,' ').replace(/\br\s*s\s*t\b/g,'rst').replace(/(\d)(bags?|bori)\b/g,'$1 $2'); const tok=digits(t.split(/\s+/).filter(Boolean)), N=w=>/^\d+(\.\d+)?$/.test(w||''), out={}; let cur=null, any=false, rem=false, lead=[];
-  for(let i=0;i<tok.length;i++){ const w=tok[i]; if(w==='|'){ rem=false; continue; } let k=(KEY.find(x=>x[1].test(w))||[])[0]; const num=/^(number|no|nos|nambar)$/.test(tok[i+1]||'')?1:0;
-    if(rem) k=null;
-    if(k==='bags'){ if(N(tok[i+1+num])); else if(N(tok[i-1])){ const a=cur?out[cur]:lead; a.pop(); out.bags=[tok[i-1]]; any=true; cur='_'; out._=[]; continue; } else k=null; }
-    else if(k&&/^(gross|tare|net|rst|gutka|sno)$/.test(k)&&!N(tok[i+1+num])) k=null;
-    if(k){ if(!F.fs.some(f=>f[0]===k)){ cur='_'; out._=[]; } else { cur=k; out[k]=[]; rem=k==='remark'; } any=true; i+=num; continue; }
-    (cur?out[cur]:lead).push(w); }
-  delete out._; return {any,out,lead,tok,cur}; }
-function heard(text,v){ const set=[]; let miss=[], p=parseSpeech(v.buf?v.buf+' '+text:(v.hold?v.hold+' ':'')+text);
-  if(p.any){ v.buf=(v.buf?v.buf+' ':v.hold?v.hold+' ':'')+text+(p.cur==='remark'?' |':''); v.hold=''; }
-  if(F.isB&&/^(this )?(bill )?(is )?cancel(l?ed)?( bill)?$/.test(text.toLowerCase().trim())){ I('remark').value='cancel'; I('remark').classList.add('said'); F.dirty=true; hints(); draft(); $('#sug').innerHTML='<span class="note">Marked as cancelled. Tap Save.</span>'; return; }
-  let one=null; if(!p.any){ one=F.cur; if(one==='vehicle'){ const c=p.tok.join('').toUpperCase(); if(/^[A-Z]{2}\d{1,2}([A-Z]{1,3}\d{0,3})?$/.test(c)&&!REGNO.test(c)){ v.hold=p.tok.join(' '); I('vehicle').value=c; sayBar('<span class="note">Say the rest of the vehicle no.</span>'); return; } } v.hold=''; if(!one){ $('#sug').innerHTML=''; toast('Tap a field first, or say the field name, like "bags 300"',{err:1}); return; } p.out[one]=p.tok; }
-  else if(p.lead.length&&!p.out.vehicle&&p.lead.join('').replace(/\D/g,'').length>=3) p.out.vehicle=p.lead;
-  const keys=F.fs.map(f=>f[0]).filter(k=>p.out[k]&&!FX(k).ro);
-  for(const k of keys){ const sig=p.out[k].join(' '); if(p.any){ if(v.done[k]===sig) continue; if(!sig) continue; v.done[k]=sig; } const val=spokenValue(k,p.out[k]), el=I(k); if(val===null){ miss.push(F.fs.find(f=>f[0]===k)[1]); continue; } const old=el.value; el.value=val; el.classList.remove('pre','err'); if(!commit(k)){ el.value=old; el.classList.remove('err'); if(k==='date'){ F.iso=parseDate(old,F.ref)||null; lab(); } miss.push(F.fs.find(f=>f[0]===k)[1]); continue; } el.classList.add('said'); if(k==='sno') F.auto=false; set.push(k); }
-  calc(); if(set.length) F.dirty=true; if(set.some(k=>FX(k).w)&&!F.w) onF({target:F.l.el.querySelector('[data-f=wt]')}); hints(); draft();
-  if(one&&set.length){ const i=F.fs.findIndex(f=>f[0]===one), nx=F.fs.slice(i+1).find(([,,,x])=>!x.ro&&(!x.w||F.w)); if(nx){ I(nx[0]).focus(); I(nx[0]).closest('.f').scrollIntoView({block:'center'}); } } else if(set.length){ document.activeElement&&document.activeElement.blur(); I(set.at(-1)).closest('.f').scrollIntoView({block:'center'}); }
-  $('#sug').innerHTML=`<span class="heard"><b>Heard:</b> ${esc(text.slice(-110))}</span>`; $('#sug').scrollLeft=0;
-  if(miss.length) toast(`Not understood: ${miss.join(', ')}`,{err:1}); }
 
 /* ================================================= Excel reminder */
 async function remind(){ const c=M.cnt; const hit=(c.bills&&c.bills%REMIND===0&&c.bills!==remind.b)||(c.regs&&c.regs%REMIND===0&&c.regs!==remind.r); remind.b=c.bills; remind.r=c.regs; if(!hit) return false;
