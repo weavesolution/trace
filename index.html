@@ -160,7 +160,7 @@ a{color:var(--green)}
 'use strict';
 /* TRACE - Transport Records And Consignment Entry. Weave Solutions, https://weavesolution.com/
    All data stays in this phone (IndexedDB "trace_billbook"). Nothing is sent anywhere. */
-const VERSION = '2.4';
+const VERSION = '2.5';
 const REMIND = 100;                       // Excel reminder after this many new bills / register entries
 const NOT_IN = 'NOT IN REGISTER';
 const KINDS = ['gaadi','aavak'];
@@ -572,7 +572,7 @@ function stopMic(){ if(!V) return; const v=V; V=null; clearTimeout(v.t); v.dead=
 const sayBar=h=>{ const s=$('#sug'); if(s){ s.innerHTML=h; s.scrollLeft=0; } };
 async function mic(){
   if(V){ stopMic(); sayBar('<span class="note">Mic is off</span>'); return; }
-  if(M.voiceSeen!==3){ const f=F, a=await ask('Speak the bill',`Say the boxes in this order, with "dot" after each one:\n${SEQ().map(k=>F.fs.find(x=>x[0]===k)[1]).join(', ')}\n\n"17 dot 06ad4458 dot shyam traders dot dot 300 dot dot 30000 dot 10000 dot 6155 dot dot save"\n\ndot alone: keep the box as it is, go next\nback: go back one box and clear it\nblank: clear this box, go next\nsave: save the bill\ncancel bill: save as cancelled\nstop: mic off\n\nDate: say only the day. Vehicle: 06ad4458 means CG06AD4458; for other states say the full number. Numbers in English. It needs internet, and Google's speech service turns the voice into text.`,[['Start speaking','pri'],['Not now']]); if(a!==0||F!==f) return; await write([],{voiceSeen:3}); }
+  if(M.voiceSeen!==3){ const f=F, a=await ask('Speak the bill',`Say the boxes in this order, with "dot" after each one:\n${SEQ().map(k=>F.fs.find(x=>x[0]===k)[1]).join(', ')}\n\n"17 dot 06ad4458 dot shyam traders dot dot 300 dot dot 30000 dot 10000 dot 6155 dot dot save"\n\ndot (or next) alone: keep the box as it is, go next\nback: go back one box and clear it\nblank: clear this box, go next\nsave: save the bill\ncancel bill: save as cancelled\nstop: mic off\n\nDate: say only the day. Vehicle: 06ad4458 means CG06AD4458; for other states say the full number. Numbers in English. It needs internet, and Google's speech service turns the voice into text.`,[['Start speaking','pri'],['Not now']]); if(a!==0||F!==f) return; await write([],{voiceSeen:3}); }
   startMic(); }
 function startMic(){ const ae=document.activeElement, at=ae&&ae.dataset&&ae.dataset.k, i=at&&at===F.tapped?SEQ().indexOf(at):-1; F.tapped=null; ae&&ae.blur&&ae.blur();
   V={f:F,idx:Math.max(0,i),buf:[],live:'',last:Date.now(),fails:0,q:Promise.resolve(),lang:'en-IN',quiet:0,errs:{}}; const v=V, b=F.l.el.querySelector('.mic'); b.classList.add('on'); b.setAttribute('aria-label','Stop listening'); showCur(v);
@@ -599,9 +599,12 @@ function listen(v){ if(v.dead) return; const x=v.rec=new SR(), t0=Date.now(), go
   try{ x.start(); }catch(e){ stopMic(); sayBar(''); toast('Microphone could not start. Try again.',{err:1}); } }
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopMic(); });
 /* words to commands. Every "." counts as dot, because Google often writes "dot" as a full stop. */
-const CMD={dot:'§dot',dott:'§dot',dart:'§dot',dat:'§dot',daat:'§dot',dut:'§dot',dought:'§dot',period:'§dot',back:'§back',bak:'§back',blank:'§blank',blanc:'§blank',save:'§save',saved:'§save',stop:'§stop'};
-function vtok(text){ const t=(' '+text.toLowerCase()+' ').replace(/(\d),(?=\d)/g,'$1').replace(/\b(bill cancel(?:l?ed)?|cancel(?:l?ed)? (?:the )?bill)\b/g,' §cancel ').replace(/\bfull ?stop\b/g,' §dot ').replace(/\./g,' §dot ').replace(/[,;:!?"'()]/g,' ');
-  return t.split(/\s+/).filter(Boolean).map(w=>CMD[w]||w); }
+/* Google writes "dot" in many ways: "dot", "Dot.", ".", "doubt", "dart", "that", "डॉट", or glued to a number ("17dot"). "next" works the same as dot. */
+const DOTW=/^(d+[aou]+[uwh]*t+[sh]?e?|dh?o+t+|dott|doubt|dought|daught|dote|dotted|dots|dart|that|dhat|thot|next|nekst|agla|डॉट|डोट|डाट|डॉट्स|नेक्स्ट|अगला)$/;
+const CMD={back:'§back',bak:'§back',बैक:'§back',blank:'§blank',blanc:'§blank',ब्लैंक:'§blank',save:'§save',saved:'§save',सेव:'§save',stop:'§stop',स्टॉप:'§stop'};
+function vtok(text){ const t=(' '+text.toLowerCase()+' ').replace(/(\d),(?=\d)/g,'$1').replace(/(\d)(dot|dart|doubt|next)\b/g,'$1 $2').replace(/\b(bill cancel(?:l?ed)?|cancel(?:l?ed)? (?:the )?bill)\b/g,' §cancel ').replace(/\bfull ?stop\b/g,' §dot ').replace(/[.।]/g,' §p ').replace(/[^\p{L}\p{M}\p{N}§\s]/gu,' ');
+  const o=[]; for(const w of t.split(/\s+/).filter(Boolean)){ const word=DOTW.test(w); if(w==='§p'){ if(!o.spoken) o.push('§dot'); o.spoken=false; continue; } o.spoken=word; o.push(word?'§dot':CMD[w]||w); }
+  return o; }
 function take(v,text){ if(v.dead||top_()!==v.f.l) return; v.q=v.q.then(()=>feed(v,vtok(text))).catch(e=>console.error(e)); }
 async function feed(v,toks){ let msg='';
   for(const w of toks){ if(v.dead||F!==v.f||top_()!==v.f.l) return; const n=SEQ().length;
