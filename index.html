@@ -160,7 +160,7 @@ a{color:var(--green)}
 'use strict';
 /* TRACE - Transport Records And Consignment Entry. Weave Solutions, https://weavesolution.com/
    All data stays in this phone (IndexedDB "trace_billbook"). Nothing is sent anywhere. */
-const VERSION = '2.7';
+const VERSION = '2.8';
 const REMIND = 100;                       // Excel reminder after this many new bills / register entries
 const NOT_IN = 'NOT IN REGISTER';
 const KINDS = ['gaadi','aavak'];
@@ -234,8 +234,11 @@ async function loadAll(){
   if(m) M={...M,...m}; cache={};
 }
 /* One all-or-nothing write. ops: {s:'bills',put:row} {s,del:id} {s,clear:1}; meta: changed settings */
-function write(ops, meta){ return new Promise((ok,no)=>{
-  const nm = meta ? {...M,...meta} : null; let tx;
+function write(ops, meta, remote){ return new Promise((ok,no)=>{
+  let nm = meta ? {...M,...meta} : null, tx;
+  if(!remote&&syncOn()&&ops.length){ nm=nm||{...M}; const d={}, dl={}, now=Date.now(); for(const k of STORES){ d[k]={...((nm.dirty||{})[k]||{})}; dl[k]=[...((nm.dels||{})[k]||[])]; }
+    for(const o of ops){ if(o.clear){ for(const id of D[o.s].keys()){ if(!dl[o.s].includes(id)) dl[o.s].push(id); delete d[o.s][id]; } } else if(o.put){ d[o.s][o.put.id]=now; const i=dl[o.s].indexOf(o.put.id); if(i>=0) dl[o.s].splice(i,1); } else { delete d[o.s][o.del]; if(!dl[o.s].includes(o.del)) dl[o.s].push(o.del); } }
+    nm.dirty=d; nm.dels=dl; }
   const fail=e=>{ toast('NOT saved: '+((e&&e.message)||'phone storage problem'),{err:1}); no(e||new Error('not saved')); };
   try{
     tx=idb.transaction(['bills','gaadi','aavak','meta'],'readwrite',{durability:'strict'});
@@ -244,9 +247,50 @@ function write(ops, meta){ return new Promise((ok,no)=>{
   }catch(e){ try{tx&&tx.abort()}catch(_){ } return fail(e); }
   tx.onabort=()=>fail(tx.error);
   tx.oncomplete=()=>{ for(const o of ops){ if(o.clear) D[o.s].clear(); else if(o.put) D[o.s].set(o.put.id,o.put); else D[o.s].delete(o.del); }
-    if(nm) M=nm; cache={}; chan&&chan.postMessage(1); ok(); };
+    if(nm) M=nm; cache={}; chan&&chan.postMessage(1); ok(); if(!remote&&ops.length) schedSync(); };
 }); }
-const newId = s => { let m=0; for(const k of D[s].keys()) if(k>m) m=k; return m+1; };
+let lastUid=0; const uid=()=>{ let x=Date.now()*100+Math.floor(Math.random()*100); if(x<=lastUid) x=lastUid+1; return lastUid=x; };
+const newId = s => uid();
+/* ================================================= Google Sheet sync (Apps Script web app). Only changed rows travel. */
+const STORES=['bills','gaadi','aavak'];
+const syncOn=()=>!!(M.sync&&M.sync.url);
+let syncing=false, syncT=null, didFull=false;
+const waiting=()=>STORES.reduce((n,k)=>n+Object.keys((M.dirty||{})[k]||{}).length+(((M.dels||{})[k]||[]).length),0);
+function schedSync(ms=15000){ if(!syncOn()) return; clearTimeout(syncT); syncT=setTimeout(()=>syncNow(),ms); }
+async function post(q,url){ const r=await fetch(url||M.sync.url,{method:'POST',body:JSON.stringify(q),redirect:'follow'}); const t=await r.text(); try{ return JSON.parse(t); }catch(_){ throw new Error(/<html/i.test(t)?'The link is not a TRACE sync web app (check "Anyone" access)':'Bad reply from the sheet'); } }
+function toWire(k,r,t){ const o={...r,t}; if(k==='bills'){ o.no_gaadi=!!r.no_gaadi; o.no_aavak=!!r.no_aavak; o.ok=r.ok&&r.ok.length?JSON.stringify(r.ok):null; }
+  else { const b=r.bill_id&&D.bills.get(r.bill_id); o.bill_g=b?b.gutka:null; o.bill_s=b?b.sno:null; } return o; }
+function fromWire(k,w){ const num=v=>v===null||v===undefined||v===''?null:Number(v), str=v=>v===null||v===undefined?null:String(v).trim()||null, r={id:Number(w.id),date:str(w.date),vehicle:str(w.vehicle),party:str(w.party),product:str(w.product),bags:num(w.bags),remark:str(w.remark)};
+  if(k==='bills'){ Object.assign(r,{gutka:str(w.gutka),sno:num(w.sno),location:str(w.location),gross:num(w.gross),tare:num(w.tare),net:num(w.net),rst:str(w.rst),no_gaadi:w.no_gaadi?1:null,no_aavak:w.no_aavak?1:null}); if(r.net===null&&r.gross!==null&&r.tare!==null) r.net=r.gross-r.tare; try{ r.ok=w.ok?JSON.parse(w.ok):[]; }catch(_){ r.ok=[]; } if(r.vehicle) r.vehicle=fmtVehicle(r.vehicle); }
+  else Object.assign(r,{bill_id:num(w.bill_id),bill_g:str(w.bill_g),bill_s:num(w.bill_s),match:str(w.match),src:str(w.src)||'typed',hold:num(w.hold)});
+  return r; }
+async function syncNow(o={}){
+  if(!syncOn()||syncing) return; if(!navigator.onLine){ syncShow(); return; } syncing=true; syncShow(); clearTimeout(syncT);
+  try{
+    const full=o.full||!didFull, sent={}, dels={}, queue=[], got={}; let ids=null, now=0, first=true, sheetUrl=null;
+    for(const k of STORES){ sent[k]={}; got[k]=[]; dels[k]=[...((M.dels||{})[k]||[])]; for(const [id,t] of Object.entries((M.dirty||{})[k]||{})){ const r=D[k].get(+id); if(r) queue.push([k,r,t]); } }
+    queue.sort((a,b)=>STORES.indexOf(a[0])-STORES.indexOf(b[0]));
+    do { const chunk=queue.splice(0,300), push={}; for(const [k,r,t] of chunk){ (push[k]??=[]).push(toWire(k,r,t)); sent[k][r.id]=t; }
+      const res=await post({key:M.sync.key,since:M.sync.since||0,push,del:first?dels:{},full:full&&!queue.length}); if(!res.ok) throw new Error(res.err||'Sheet error');
+      for(const k of STORES) got[k].push(...((res.rows||{})[k]||[])); if(res.ids) ids=res.ids; if(res.url) sheetUrl=res.url; now=res.now; first=false; } while(queue.length);
+    const ops=[], label2id=new Map(); for(const b of D.bills.values()) label2id.set(label(b),b.id);
+    const inB=got.bills.map(w=>fromWire('bills',w)); for(const b of inB) label2id.set(label(b),b.id);
+    const dirtyNow=k=>(M.dirty||{})[k]||{};
+    for(const k of STORES) for(const r of k==='bills'?inB:got[k].map(w=>fromWire(k,w))){ if(dirtyNow(k)[r.id]&&dirtyNow(k)[r.id]!==sent[k][r.id]) continue;
+      if(k!=='bills'){ if((!r.bill_id||!(D.bills.has(r.bill_id)||inB.some(b=>b.id===r.bill_id)))&&r.bill_g&&r.bill_s){ const b=label2id.get(r.bill_g+'/'+r.bill_s); r.bill_id=b||null; if(b) r.match=r.match||'manual'; } delete r.bill_g; delete r.bill_s; }
+      const old=D[k].get(r.id); ops.push({s:k,put:old&&k==='bills'?{...old,...r}:r}); }
+    if(ids) for(const k of STORES){ const set=new Set(ids[k].map(Number)); for(const id of D[k].keys()) if(!set.has(id)&&!dirtyNow(k)[id]&&!(id in sent[k])) ops.push({s:k,del:id}); }
+    const d={}, dl={}; for(const k of STORES){ d[k]={...dirtyNow(k)}; for(const id in sent[k]) if(d[k][id]===sent[k][id]) delete d[k][id]; dl[k]=((M.dels||{})[k]||[]).filter(x=>!dels[k].includes(x)); }
+    await write(ops,{dirty:d,dels:dl,sync:{...M.sync,since:now,last:Date.now(),err:'',sheet:sheetUrl||M.sync.sheet||null}},true); if(full) didFull=true;
+    const gone=new Set(ops.filter(o=>o.s==='bills'&&o.del).map(o=>o.del)), fix=[]; // a bill deleted in the sheet takes its approvals with it, like in TRACE
+    if(gone.size) for(const k of KINDS) for(const r of D[k].values()) if(gone.has(r.bill_id)) fix.push(r.src==='same'?{s:k,del:r.id}:{s:k,put:{...r,bill_id:null,match:null}});
+    if(fix.length) await write(fix);
+    if(ops.length) await rematch();
+  }catch(e){ await write([],{sync:{...M.sync,err:String(e&&e.message||e)}},true).catch(()=>{}); }
+  finally{ syncing=false; syncShow(); if(!LS.length&&S.page!=='more') render(); else if(!LS.length) pMore(); }
+}
+function syncText(){ if(!syncOn()) return ''; const w=waiting(); if(syncing) return 'Syncing'; if(!navigator.onLine) return w?`Offline, ${w} to sync`:'Offline'; if(M.sync.err) return 'Sheet not synced'; return w?`${w} to sync`:'Synced'; }
+function syncShow(){ const el=document.getElementById('sst'); if(el) el.textContent=syncText(); }
 async function snapshot(why){
   const data={bills:[...D.bills.values()],gaadi:[...D.gaadi.values()],aavak:[...D.aavak.values()]};
   if(!data.bills.length&&!data.gaadi.length&&!data.aavak.length) return;
@@ -363,14 +407,14 @@ function go(p){ S.page=p; S.n=60; render(); $('#page').scrollTop=0; }
 function render(){
   const live=[...D.bills.values()].filter(b=>!cancelled(b)), P=S.page;
   const done=k=>live.length-pending(k).length, pc=k=>live.length?done(k)/live.length*100:0;
-  const T={bills:['Bills',`${plural(D.bills.size,'bill')} entered`],regs:['Registers','Approve bills against the physical registers'],check:['Check','What still needs your attention'],more:['More','Excel, settings and about']}[P];
+  const T={bills:['Bills',`${plural(D.bills.size,'bill')} entered${syncOn()?' · <span id="sst">'+syncText()+'</span>':''}`],regs:['Registers','Approve bills against the physical registers'],check:['Check','What still needs your attention'],more:['More','Excel, settings and about']}[P];
   $('#top').innerHTML=`<h1>${T[0]}</h1><p>${T[1]}</p>${P==='bills'&&live.length?`<div class="prog"><div>Gaadi<b>${fnum(done('gaadi'))} / ${fnum(live.length)}</b><span class="bar"><i style="width:${pc('gaadi')}%"></i></span></div><div>Aavak<b>${fnum(done('aavak'))} / ${fnum(live.length)}</b><span class="bar a"><i style="width:${pc('aavak')}%"></i></span></div></div>`:''}`;
   const att=toCheck().length+bagDiff().length+weak().length+loose('gaadi').length+loose('aavak').length;
   $('#nav').innerHTML=[['bills','Bills'],['regs','Registers'],null,['check','Check'],['more','More']].map(x=>x?`<button data-a="go" data-p="${x[0]}" class="${P===x[0]?'on':''}">${IC[x[0]]}${x[1]}${x[0]==='check'&&att?`<em>${att>99?'99+':att}</em>`:''}</button>`:`<button class="add" data-a="new" aria-label="Add bill">${IC.add}</button>`).join('');
   bans(); ({bills:pBills,regs:pRegs,check:pCheck,more:pMore})[P]();
 }
 function tools(html,key){ const t=$('#tools'); if(t.dataset.k!==key){ t.innerHTML=html; t.dataset.k=key; return true; } }
-function bans(){ const due=M.cnt.bills>=REMIND||M.cnt.regs>=REMIND;
+function bans(){ const due=!(syncOn()&&!M.sync.err)&&(M.cnt.bills>=REMIND||M.cnt.regs>=REMIND);
   $('#bans').innerHTML=(upd?`<div class="ban up"><span>A new version of TRACE is ready. Your data stays safe.</span><button data-a="upgrade">Upgrade</button></div>`:'')
   +(due?`<div class="ban"><span>${M.cnt.bills>=REMIND?plural(M.cnt.bills,'new bill'):plural(M.cnt.regs,'register entry','register entries')} since the last Excel</span><button data-a="export">Download</button></div>`:''); }
 function pBills(){
@@ -397,7 +441,10 @@ async function pMore(){
   tools('','more'); const when=M.lastExcel?new Date(M.lastExcel).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'never';
   $('#page').innerHTML=`<div class="box"><h3>Excel</h3><div class="in"><p class="note" style="margin-bottom:10px">Last Excel: ${when}. New since then: ${plural(M.cnt.bills,'bill')}, ${plural(M.cnt.regs,'register entry','register entries')}.</p>
     <button class="btn pri w" data-a="export">Download Excel</button><button class="btn w" style="margin-top:8px" data-a="import">Import Excel</button>
-    <p class="note" style="margin-top:10px">All entries are only in this phone. Keep the Excel somewhere else too, such as Google Drive. Do not clear Chrome's site data or uninstall without an Excel copy.</p></div></div>
+    <p class="note" style="margin-top:10px">${syncOn()?'Entries are also kept in your Google Sheet.':'All entries are only in this phone. Keep the Excel somewhere else too, such as Google Drive, or connect a Google Sheet below. Do not clear Chrome\'s site data or uninstall without a copy.'}</p></div></div>
+  <div class="box"><h3>Google Sheet sync</h3><div class="in">${syncOn()?`<p class="note" style="margin-bottom:10px"><b id="sst">${syncText()}</b>${M.sync.last?'. Last sync '+new Date(M.sync.last).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):''}${M.sync.err?`<br><span style="color:var(--bad)">${esc(M.sync.err)}</span>`:''}</p>
+      <div class="two"><button class="btn pri" data-a="syncnow">Sync now</button><button class="btn" data-a="unsync">Disconnect</button></div>${M.sync.sheet?`<a class="btn w" style="margin-top:8px;text-decoration:none" href="${esc(M.sync.sheet)}" target="_blank" rel="noopener">Open the Google Sheet</a>`:''}<p class="note" style="margin-top:10px">Changes go to the sheet 15 seconds after you save, and come from the sheet when you open TRACE. Works offline and catches up later.</p>`
+    :`<p class="note" style="margin-bottom:10px">Keep the bills in your Google Sheet too, so you can open them on a computer or another phone.</p><div class="f"><label for="s-url">Web app URL</label><input id="s-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div><div class="f" style="margin-top:8px"><label for="s-key">Sync key</label><input id="s-key" autocomplete="off" autocapitalize="none"></div><button class="btn pri w" style="margin-top:10px" data-a="connect">Connect</button>`}</div></div>
   <div class="box"><h3>Entry and matching</h3>
     <label class="li"><span>Auto-fill party, product and location<small>Filled in yellow from earlier bills; type over if wrong</small></span><input type="checkbox" data-a="pre" ${M.prefill?'checked':''}></label>
     <div class="li"><span>Match within days<small>Bill date and register date can differ by this much</small></span><div class="step"><button data-a="tol" data-n="-1" aria-label="Less">−</button><b>${M.tol}</b><button data-a="tol" data-n="1" aria-label="More">+</button></div></div></div>
@@ -685,7 +732,7 @@ function spokenValue(k,tok){ const x=FX(k), txt=tok.join(' ').trim(); if(!txt) r
   return x.ac?known(k,txt)||txt:txt; }
 
 /* ================================================= Excel reminder */
-async function remind(){ const c=M.cnt; const hit=(c.bills&&c.bills%REMIND===0&&c.bills!==remind.b)||(c.regs&&c.regs%REMIND===0&&c.regs!==remind.r); remind.b=c.bills; remind.r=c.regs; if(!hit) return false;
+async function remind(){ if(syncOn()&&!M.sync.err) return false; const c=M.cnt; const hit=(c.bills&&c.bills%REMIND===0&&c.bills!==remind.b)||(c.regs&&c.regs%REMIND===0&&c.regs!==remind.r); remind.b=c.bills; remind.r=c.regs; if(!hit) return false;
   const a=await ask('Time to download the Excel',`You have entered ${plural(c.bills,'bill')} and ${plural(c.regs,'register entry','register entries')} since the last Excel. The only copy is in this phone.`,[['Download Excel','pri'],['Later']]); if(a===0) await doExport(); return true; }
 
 /* ================================================= Excel (.xlsx = zip of XML), no library needed */
@@ -764,10 +811,10 @@ async function doImport(file){ let P; try{ toast('Reading Excel'); P=await parse
   const txt=`This file has ${plural(P.bills.length,'bill')}, ${plural(ct('gaadi'),'gaadi entry','gaadi entries')} and ${plural(ct('aavak'),'aavak entry','aavak entries')}.`; let replace=false;
   if(D.bills.size||D.gaadi.size||D.aavak.size){ const a=await ask('Import this Excel?',`${txt}\n${plural(fresh.length,'bill is','bills are')} new. This phone has ${plural(D.bills.size,'bill')} now.`,[[`Add only the ${plural(fresh.length,'new bill')}`,'pri'],['Replace everything in the phone with this file','bad'],['Do nothing']]); if(a===null||a===2) return; replace=a===1; }
   else if(await ask('Import this Excel?',txt,[['Import','pri'],['Do nothing']])!==0) return;
-  await snapshot('Before import'); const ops=replace?['bills','gaadi','aavak'].map(s=>({s,clear:1})):[]; const id={}; for(const s of ['bills','gaadi','aavak']) id[s]=replace?1:newId(s);
+  await snapshot('Before import'); const ops=replace?['bills','gaadi','aavak'].map(s=>({s,clear:1})):[];
   const sig=x=>['date','vehicle','party','product','bags','remark'].map(f=>x[f]??'').join('|'); let last=null;
-  for(const r of replace?P.bills:fresh){ const bid=id.bills++; last=bid; ops.push({s:'bills',put:{...r.b,id:bid}}); for(const k of KINDS) if(r[k]) ops.push({s:k,put:{...r[k],id:id[k]++,bill_id:bid}}); }
-  for(const k of KINDS){ const old=new Map(); if(!replace) for(const x of D[k].values()) old.set(sig(x),(old.get(sig(x))||0)+1); for(const x of P[k]){ const n=old.get(sig(x))||0; if(n){ old.set(sig(x),n-1); continue; } ops.push({s:k,put:{...x,id:id[k]++,bill_id:null,match:null,src:'typed'}}); } }
+  for(const r of replace?P.bills:fresh){ const bid=uid(); last=bid; ops.push({s:'bills',put:{...r.b,id:bid}}); for(const k of KINDS) if(r[k]) ops.push({s:k,put:{...r[k],id:uid(),bill_id:bid}}); }
+  for(const k of KINDS){ const old=new Map(); if(!replace) for(const x of D[k].values()) old.set(sig(x),(old.get(sig(x))||0)+1); for(const x of P[k]){ const n=old.get(sig(x))||0; if(n){ old.set(sig(x),n-1); continue; } ops.push({s:k,put:{...x,id:uid(),bill_id:null,match:null,src:'typed'}}); } }
   await write(ops,{...(replace?{cnt:{bills:0,regs:0}}:{}),lastBill:last||M.lastBill}); await rematch(); S.g=''; S.q=''; go('bills'); toast(`${plural(replace?P.bills.length:fresh.length,'bill')} imported`); persist(); }
 
 /* ================================================= actions */
@@ -789,6 +836,15 @@ const A={
   list:d=>openList(d.v), match:async()=>{ await rematch(); render(); const n=loose('gaadi').length+loose('aavak').length; toast(n?`Done. ${plural(n,'entry','entries')} still without a bill`:'Done. Every entry has a bill'); },
   merge:async d=>{ const {f,g}=similar()[+d.i], to=g[+d.j].v, from=new Set(g.map(x=>x.v).filter(v=>v!==to)); if(await ask(`Use "${to}"?`,`This will replace:\n${[...from].join('\n')}`,[['Replace','pri'],['Go back']])!==0) return; await snapshot('Before merging names'); const ops=[]; for(const s of ['bills','gaadi','aavak']) for(const r of D[s].values()) if(from.has(r[f])) ops.push({s,put:{...r,[f]:to}}); await write(ops); redraw(); toast(`${plural(ops.length,'entry','entries')} changed`); },
   sep:async d=>{ const {f,g}=similar()[+d.i], s={...M.separate}; for(const a of g) for(const b of g) if(a!==b) s[f+'|'+[a.v,b.v].sort().join('|')]=1; await write([],{separate:s}); redraw(); },
+  syncnow:async()=>{ await syncNow({full:true}); toast(M.sync&&M.sync.err?'Sheet not synced: '+M.sync.err:'Synced with the sheet',M.sync&&M.sync.err?{err:1}:{}); },
+  unsync:async()=>{ if(await ask('Disconnect the Google Sheet?','The data stays in this phone and in the sheet. TRACE stops syncing until you connect again.',[['Disconnect','bad'],['Keep syncing','pri']])!==0) return; await write([],{sync:null,dirty:null,dels:null}); didFull=false; pMore(); },
+  connect:async()=>{ const url=$('#s-url').value.trim(), key=$('#s-key').value.trim(); if(!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)){ toast('Paste the Web app URL from Apps Script',{err:1}); return; } if(!key){ toast('Enter the sync key',{err:1}); return; }
+    toast('Checking the sheet'); let res; try{ res=await post({key,since:0,push:{},del:{},full:true},url); }catch(e){ toast('Could not reach the sheet: '+(e.message||e),{err:1}); return; } if(!res.ok){ toast(res.err||'Sheet refused',{err:1}); return; }
+    const sheetN=res.count.bills+res.count.gaadi+res.count.aavak, phoneN=D.bills.size+D.gaadi.size+D.aavak.size; let mode='both';
+    if(sheetN&&phoneN){ const a=await ask('Both have entries',`The sheet has ${plural(res.count.bills,'bill')}. This phone has ${plural(D.bills.size,'bill')}.`,[['Use the sheet, replace this phone','pri'],['Add this phone\'s entries to the sheet','bad'],['Do nothing']]); if(a===null||a===2) return; mode=a===0?'sheet':'both'; }
+    if(mode==='sheet'){ await snapshot('Before using the sheet'); await write(STORES.map(s=>({s,clear:1})),{},true); }
+    const d={}; for(const k of STORES){ d[k]={}; if(mode!=='sheet') for(const id of D[k].keys()) d[k][id]=1; }
+    await write([],{sync:{url,key,since:0},dirty:d,dels:{bills:[],gaadi:[],aavak:[]}},true); didFull=false; toast('Connected. Syncing'); await syncNow({full:true}); persist(); toast(M.sync.err?'Sheet not synced: '+M.sync.err:'Synced with the sheet',M.sync.err?{err:1}:{}); },
   export:()=>doExport(), import:()=>$('#file').click(), pre:()=>write([],{prefill:!M.prefill}), tol:async d=>{ await write([],{tol:Math.max(0,Math.min(15,M.tol+ +d.n))}); await rematch(); const y=$('#page').scrollTop; await pMore(); $('#page').scrollTop=y; },
   restore:async d=>{ const s=await req(idb.transaction('snaps').objectStore('snaps').get(+d.id)); if(!s||await ask('Restore this copy?',`The phone will go back to ${plural(s.n,'bill')}. What you have now is kept as a new safety copy.`,[['Restore','pri'],['Do nothing']])!==0) return; await snapshot('Before restore'); const ops=[]; for(const k of ['bills','gaadi','aavak']){ ops.push({s:k,clear:1}); for(const r of s.data[k]) ops.push({s:k,put:r}); } await write(ops); go('bills'); toast('Restored'); },
   upgrade:()=>doUpgrade(), chkupd:()=>checkUpdate(true), install:async()=>{ prompter.prompt(); await prompter.userChoice; prompter=null; render(); },
@@ -798,6 +854,7 @@ document.addEventListener('click',async e=>{ const b=e.target.closest('[data-a]'
 $('#tools').addEventListener('input',e=>{ if(e.target.id==='q'){ S.page==='bills'?S.q=e.target.value:S.rq=e.target.value; S.n=60; S.page==='bills'?pBills():pRegs(); } });
 $('#file').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) doImport(f).catch(err=>console.error(err)); };
 chan&&(chan.onmessage=async()=>{ await loadAll(); if(!F) redraw(); });
+addEventListener('online',()=>syncNow()); document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&syncOn()&&Date.now()-(M.sync.last||0)>60000) syncNow(); });
 
 /* ================================================= install, updates, start */
 let prompter=null, upd=false, reg=null;
@@ -812,7 +869,7 @@ async function doUpgrade(){ toast('Upgrading'); try{ if(reg){ let done=false; co
 (async()=>{
   history.replaceState({d:0},'');
   try{ idb=await openDB(); await loadAll(); }catch(e){ $('#page').innerHTML=`<div class="empty"><b>Storage is not available</b>Open TRACE in normal Chrome, not in incognito. ${esc(e&&e.message||'')}</div>`; return; }
-  if(D.bills.size) persist(); render();
+  if(D.bills.size) persist(); render(); if(syncOn()) syncNow({full:true});
   if('serviceWorker' in navigator){ try{ reg=await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}); }catch(_){ } }
   checkUpdate(); document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&Date.now()-(checkUpdate.t||0)>36e5){ checkUpdate.t=Date.now(); checkUpdate(); } });
 })();
