@@ -160,7 +160,7 @@ a{color:var(--green)}
 'use strict';
 /* TRACE - Transport Records And Consignment Entry. Weave Solutions, https://weavesolution.com/
    All data stays in this phone (IndexedDB "trace_billbook"). Nothing is sent anywhere. */
-const VERSION = '2.8';
+const VERSION = '2.9';
 const REMIND = 100;                       // Excel reminder after this many new bills / register entries
 const NOT_IN = 'NOT IN REGISTER';
 const KINDS = ['gaadi','aavak'];
@@ -253,6 +253,7 @@ let lastUid=0; const uid=()=>{ let x=Date.now()*100+Math.floor(Math.random()*100
 const newId = s => uid();
 /* ================================================= Google Sheet sync (Apps Script web app). Only changed rows travel. */
 const STORES=['bills','gaadi','aavak'];
+const SHEET_URL='https://script.google.com/macros/s/AKfycbyexO1R0WPcZ5XlCd_HMbmUDMPtmNYkqkG9HJhRkp9WLsQZGy8-Sht77LmjlZTavEBY/exec'; // TRACE - Bill Book Data
 const syncOn=()=>!!(M.sync&&M.sync.url);
 let syncing=false, syncT=null, didFull=false;
 const waiting=()=>STORES.reduce((n,k)=>n+Object.keys((M.dirty||{})[k]||{}).length+(((M.dels||{})[k]||[]).length),0);
@@ -444,7 +445,7 @@ async function pMore(){
     <p class="note" style="margin-top:10px">${syncOn()?'Entries are also kept in your Google Sheet.':'All entries are only in this phone. Keep the Excel somewhere else too, such as Google Drive, or connect a Google Sheet below. Do not clear Chrome\'s site data or uninstall without a copy.'}</p></div></div>
   <div class="box"><h3>Google Sheet sync</h3><div class="in">${syncOn()?`<p class="note" style="margin-bottom:10px"><b id="sst">${syncText()}</b>${M.sync.last?'. Last sync '+new Date(M.sync.last).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):''}${M.sync.err?`<br><span style="color:var(--bad)">${esc(M.sync.err)}</span>`:''}</p>
       <div class="two"><button class="btn pri" data-a="syncnow">Sync now</button><button class="btn" data-a="unsync">Disconnect</button></div>${M.sync.sheet?`<a class="btn w" style="margin-top:8px;text-decoration:none" href="${esc(M.sync.sheet)}" target="_blank" rel="noopener">Open the Google Sheet</a>`:''}<p class="note" style="margin-top:10px">Changes go to the sheet 15 seconds after you save, and come from the sheet when you open TRACE. Works offline and catches up later.</p>`
-    :`<p class="note" style="margin-bottom:10px">Keep the bills in your Google Sheet too, so you can open them on a computer or another phone.</p><div class="f"><label for="s-url">Web app URL</label><input id="s-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div><div class="f" style="margin-top:8px"><label for="s-key">Sync key</label><input id="s-key" autocomplete="off" autocapitalize="none"></div><button class="btn pri w" style="margin-top:10px" data-a="connect">Connect</button>`}</div></div>
+    :`<p class="note" style="margin-bottom:10px">Keep the bills in the TRACE Google Sheet too, so you can open them on a computer or another phone. Enter the sync key once; this phone remembers it.</p><div class="f"><label for="s-key">Sync key</label><input id="s-key" autocomplete="off" autocapitalize="none"></div><button class="btn pri w" style="margin-top:10px" data-a="connect">Connect</button>`}</div></div>
   <div class="box"><h3>Entry and matching</h3>
     <label class="li"><span>Auto-fill party, product and location<small>Filled in yellow from earlier bills; type over if wrong</small></span><input type="checkbox" data-a="pre" ${M.prefill?'checked':''}></label>
     <div class="li"><span>Match within days<small>Bill date and register date can differ by this much</small></span><div class="step"><button data-a="tol" data-n="-1" aria-label="Less">−</button><b>${M.tol}</b><button data-a="tol" data-n="1" aria-label="More">+</button></div></div></div>
@@ -838,7 +839,7 @@ const A={
   sep:async d=>{ const {f,g}=similar()[+d.i], s={...M.separate}; for(const a of g) for(const b of g) if(a!==b) s[f+'|'+[a.v,b.v].sort().join('|')]=1; await write([],{separate:s}); redraw(); },
   syncnow:async()=>{ await syncNow({full:true}); toast(M.sync&&M.sync.err?'Sheet not synced: '+M.sync.err:'Synced with the sheet',M.sync&&M.sync.err?{err:1}:{}); },
   unsync:async()=>{ if(await ask('Disconnect the Google Sheet?','The data stays in this phone and in the sheet. TRACE stops syncing until you connect again.',[['Disconnect','bad'],['Keep syncing','pri']])!==0) return; await write([],{sync:null,dirty:null,dels:null}); didFull=false; pMore(); },
-  connect:async()=>{ const url=$('#s-url').value.trim(), key=$('#s-key').value.trim(); if(!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)){ toast('Paste the Web app URL from Apps Script',{err:1}); return; } if(!key){ toast('Enter the sync key',{err:1}); return; }
+  connect:async()=>{ const url=SHEET_URL, key=$('#s-key').value.trim(); if(!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)){ toast('Paste the Web app URL from Apps Script',{err:1}); return; } if(!key){ toast('Enter the sync key',{err:1}); return; }
     toast('Checking the sheet'); let res; try{ res=await post({key,since:0,push:{},del:{},full:true},url); }catch(e){ toast('Could not reach the sheet: '+(e.message||e),{err:1}); return; } if(!res.ok){ toast(res.err||'Sheet refused',{err:1}); return; }
     const sheetN=res.count.bills+res.count.gaadi+res.count.aavak, phoneN=D.bills.size+D.gaadi.size+D.aavak.size; let mode='both';
     if(sheetN&&phoneN){ const a=await ask('Both have entries',`The sheet has ${plural(res.count.bills,'bill')}. This phone has ${plural(D.bills.size,'bill')}.`,[['Use the sheet, replace this phone','pri'],['Add this phone\'s entries to the sheet','bad'],['Do nothing']]); if(a===null||a===2) return; mode=a===0?'sheet':'both'; }
