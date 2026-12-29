@@ -160,7 +160,7 @@ a{color:var(--green)}
 'use strict';
 /* TRACE - Transport Records And Consignment Entry. Weave Solutions, https://weavesolution.com/
    All data stays in this phone (IndexedDB "trace_billbook"). Nothing is sent anywhere. */
-const VERSION = '3.0';
+const VERSION = '3.1';
 const REMIND = 100;                       // Excel reminder after this many new bills / register entries
 const NOT_IN = 'NOT IN REGISTER';
 const KINDS = ['gaadi','aavak'];
@@ -257,7 +257,9 @@ const SHEET_URL='https://script.google.com/macros/s/AKfycbyexO1R0WPcZ5XlCd_HMbmU
 const syncOn=()=>!!(M.sync&&M.sync.url);
 let syncing=false, syncT=null, didFull=false;
 const waiting=()=>STORES.reduce((n,k)=>n+Object.keys((M.dirty||{})[k]||{}).length+(((M.dels||{})[k]||[]).length),0);
-function schedSync(ms=15000){ if(!syncOn()) return; clearTimeout(syncT); syncT=setTimeout(()=>syncNow(),ms); }
+const QUIET_N=10, QUIET_MS=5*60000;
+function schedSync(){ if(!syncOn()||syncing) return; clearTimeout(syncT); const w=waiting(); if(!w) return;
+  const wait=w>=QUIET_N?2000:Math.max(5000,QUIET_MS-(Date.now()-(M.sync.last||0))); syncT=setTimeout(()=>syncNow(),wait); }
 async function post(q,url){ const r=await fetch(url||M.sync.url,{method:'POST',body:JSON.stringify(q),redirect:'follow'}); const t=await r.text(); try{ return JSON.parse(t); }catch(_){ throw new Error(/<html/i.test(t)?'The link is not a TRACE sync web app (check "Anyone" access)':'Bad reply from the sheet'); } }
 function toWire(k,r,t){ const o={...r,t}; if(k==='bills'){ o.no_gaadi=!!r.no_gaadi; o.no_aavak=!!r.no_aavak; o.ok=r.ok&&r.ok.length?JSON.stringify(r.ok):null; }
   else { const b=r.bill_id&&D.bills.get(r.bill_id); o.bill_g=b?b.gutka:null; o.bill_s=b?b.sno:null; } return o; }
@@ -288,7 +290,7 @@ async function syncNow(o={}){
     if(fix.length) await write(fix);
     if(ops.length) await rematch();
   }catch(e){ await write([],{sync:{...M.sync,err:String(e&&e.message||e)}},true).catch(()=>{}); }
-  finally{ syncing=false; syncShow(); if(!LS.length&&S.page!=='more') render(); else if(!LS.length) pMore(); }
+  finally{ syncing=false; syncShow(); schedSync(); if(!LS.length&&S.page!=='more') render(); else if(!LS.length) pMore(); }
 }
 function syncText(){ if(!syncOn()) return ''; const w=waiting(); if(syncing) return 'Syncing'; if(!navigator.onLine) return w?`Offline, ${w} to sync`:'Offline'; if(M.sync.err) return 'Sheet not synced'; return w?`${w} to sync`:'Synced'; }
 function syncShow(){ const el=document.getElementById('sst'); if(el) el.textContent=syncText(); }
@@ -368,6 +370,7 @@ function issues(b){
   if(b.net>0&&b.bags>=20){ const k=b.net/b.bags; if(k<25||k>60) add('kg',`${k.toFixed(1)} kg per bag is unusual`); }
   return o;
 }
+const dupes = () => memo('dup',()=>{ const m=new Map(); for(const b of bills()){ if(!has(b.gutka)||!has(b.sno)) continue; const k=label(b); (m.get(k)||m.set(k,[]).get(k)).push(b); } return [...m.values()].filter(l=>l.length>1); });
 const toCheck = () => memo('iss',()=>bills().map(b=>({b,i:issues(b)})).filter(x=>x.i.length));
 const bagDiff = () => memo('bd',()=>KINDS.flatMap(k=>[...linkOf(k)].map(([id,r])=>({kind:k,r,b:D.bills.get(id)}))).filter(p=>p.b&&has(p.r.bags)&&has(p.b.bags)&&p.r.bags!==p.b.bags));
 const weak = () => KINDS.flatMap(k=>[...D[k].values()].filter(r=>r.match==='weak').map(r=>({kind:k,r,b:D.bills.get(r.bill_id)})));
@@ -408,9 +411,9 @@ function go(p){ S.page=p; S.n=60; render(); $('#page').scrollTop=0; }
 function render(){
   const live=[...D.bills.values()].filter(b=>!cancelled(b)), P=S.page;
   const done=k=>live.length-pending(k).length, pc=k=>live.length?done(k)/live.length*100:0;
-  const T={bills:['Bills',`${plural(D.bills.size,'bill')} entered${syncOn()?' · <span id="sst">'+syncText()+'</span>':''}`],regs:['Registers','Approve bills against the physical registers'],check:['Check','What still needs your attention'],more:['More','Excel, settings and about']}[P];
+  const T={bills:['Bills',`${plural(D.bills.size,'bill')} entered${syncOn()?' · <button data-a="syncnow" style="color:inherit;text-decoration:underline"><span id="sst">'+syncText()+'</span></button>':''}`],regs:['Registers','Approve bills against the physical registers'],check:['Check','What still needs your attention'],more:['More','Excel, settings and about']}[P];
   $('#top').innerHTML=`<h1>${T[0]}</h1><p>${T[1]}</p>${P==='bills'&&live.length?`<div class="prog"><div>Gaadi<b>${fnum(done('gaadi'))} / ${fnum(live.length)}</b><span class="bar"><i style="width:${pc('gaadi')}%"></i></span></div><div>Aavak<b>${fnum(done('aavak'))} / ${fnum(live.length)}</b><span class="bar a"><i style="width:${pc('aavak')}%"></i></span></div></div>`:''}`;
-  const att=toCheck().length+bagDiff().length+weak().length+loose('gaadi').length+loose('aavak').length;
+  const att=dupes().length+toCheck().length+bagDiff().length+weak().length+loose('gaadi').length+loose('aavak').length;
   $('#nav').innerHTML=[['bills','Bills'],['regs','Registers'],null,['check','Check'],['more','More']].map(x=>x?`<button data-a="go" data-p="${x[0]}" class="${P===x[0]?'on':''}">${IC[x[0]]}${x[1]}${x[0]==='check'&&att?`<em>${att>99?'99+':att}</em>`:''}</button>`:`<button class="add" data-a="new" aria-label="Add bill">${IC.add}</button>`).join('');
   bans(); ({bills:pBills,regs:pRegs,check:pCheck,more:pMore})[P]();
 }
@@ -434,7 +437,7 @@ function pRegs(){
 function pCheck(){
   tools('','check'); const ms=missing().reduce((n,x)=>n+x[1].length,0);
   const li=(v,t,s,n)=>`<button class="li ${n?'':'z'}" data-a="list" data-v="${v}"><span>${t}<small>${s}</small></span><b>${fnum(n)}</b></button>`;
-  $('#page').innerHTML=`<div class="box">${li('issues','Entries to check','Missing weight, wrong vehicle, same RST, odd dates',toCheck().length)}${li('missing','Missing bill numbers','Numbers skipped inside a gutka',ms)}${li('names','Similar names','Same party or product spelled differently',similar().length)}</div>
+  $('#page').innerHTML=`<div class="box">${li('issues','Entries to check','Missing weight, wrong vehicle, same RST, odd dates',toCheck().length)}${li('dup','Same bill no. entered twice','The same gutka and S. no. saved more than once',dupes().length)}${li('missing','Missing bill numbers','Numbers skipped inside a gutka',ms)}${li('names','Similar names','Same party or product spelled differently',similar().length)}</div>
   <div class="box">${li('bags','Bags do not match','Register and bill show different bags',bagDiff().length)}${li('weak','Doubtful matches','Only the last 4 digits of the vehicle match',weak().length)}${li('lg','Gaadi entries without bill','In the register, but no bill found',loose('gaadi').length)}${li('la','Aavak entries without bill','In the register, but no bill found',loose('aavak').length)}</div>
   <button class="btn w" data-a="match">Match register entries again</button><p class="note" style="margin-top:8px">Matching also runs by itself after every save: same vehicle, within ${plural(M.tol,'day')}.</p>`;
 }
@@ -444,7 +447,7 @@ async function pMore(){
     <button class="btn pri w" data-a="export">Download Excel</button><button class="btn w" style="margin-top:8px" data-a="import">Import Excel</button>
     <p class="note" style="margin-top:10px">${syncOn()?'Entries are also kept in your Google Sheet.':'All entries are only in this phone. Keep the Excel somewhere else too, such as Google Drive, or connect a Google Sheet below. Do not clear Chrome\'s site data or uninstall without a copy.'}</p></div></div>
   <div class="box"><h3>Google Sheet sync</h3><div class="in">${syncOn()?`<p class="note" style="margin-bottom:10px"><b id="sst">${syncText()}</b>${M.sync.last?'. Last sync '+new Date(M.sync.last).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):''}${M.sync.err?`<br><span style="color:var(--bad)">${esc(M.sync.err)}</span>`:''}</p>
-      <div class="two"><button class="btn pri" data-a="syncnow">Sync now</button><button class="btn" data-a="unsync">Disconnect</button></div>${M.sync.sheet?`<a class="btn w" style="margin-top:8px;text-decoration:none" href="${esc(M.sync.sheet)}" target="_blank" rel="noopener">Open the Google Sheet</a>`:''}<p class="note" style="margin-top:10px">Changes go to the sheet 15 seconds after you save, and come from the sheet when you open TRACE. Works offline and catches up later.</p>`
+      <div class="two"><button class="btn pri" data-a="syncnow">Sync now</button><button class="btn" data-a="unsync">Disconnect</button></div>${M.sync.sheet?`<a class="btn w" style="margin-top:8px;text-decoration:none" href="${esc(M.sync.sheet)}" target="_blank" rel="noopener">Open the Google Sheet</a>`:''}<p class="note" style="margin-top:10px">Changes go to the sheet after every 10 entries or 5 minutes, and when you tap Sync now. New entries from the sheet come in at the same time and when you open TRACE. Works offline and catches up later.</p>`
     :`<p class="note" style="margin-bottom:10px">Keep the bills in the TRACE Google Sheet too, so you can open them on a computer or another phone. Enter the password once; this device remembers it.</p><div class="f"><label for="s-key">Password</label><input id="s-key" type="password" inputmode="numeric" autocomplete="off" autocapitalize="none"></div><button class="btn pri w" style="margin-top:10px" data-a="connect">Connect</button>`}</div></div>
   <div class="box"><h3>Entry and matching</h3>
     <label class="li"><span>Auto-fill party, product and location<small>Filled in yellow from earlier bills; type over if wrong</small></span><input type="checkbox" data-a="pre" ${M.prefill?'checked':''}></label>
@@ -460,12 +463,13 @@ async function pMore(){
 
 /* ================================================= check lists */
 function openList(v){
-  const names={issues:'Entries to check',missing:'Missing bill numbers',names:'Similar names',bags:'Bags do not match',weak:'Doubtful matches',lg:'Gaadi entries without bill',la:'Aavak entries without bill'}; let n=60;
+  const names={dup:'Same bill no. entered twice',issues:'Entries to check',missing:'Missing bill numbers',names:'Similar names',bags:'Bags do not match',weak:'Doubtful matches',lg:'Gaadi entries without bill',la:'Aavak entries without bill'}; let n=60;
   const nil=t=>`<div class="empty"><b>All clear</b>${t}</div>`;
   const pair=(p,act)=>`<div class="box"><div class="in" style="padding-top:12px"><span class="tag ${p.kind[0]}">${KNAME[p.kind]}</span><div class="two" style="margin:10px 0 12px"><div class="vs">Bill ${esc(label(p.b))} · ${shortD(p.b.date)}<br><b style="color:var(--ink)">${esc(p.b.vehicle||'')}</b><br>${esc(p.b.party||'')}<br>${plural(p.b.bags||0,'bag')}</div><div class="vs">Register · ${shortD(p.r.date)}<br><b style="color:var(--ink)">${esc(p.r.vehicle||'')}</b><br>${esc(p.r.party||'')}<br>${plural(p.r.bags||0,'bag')}</div></div>${act(p)}</div></div>`;
   const draw=()=>{ let h='';
     if(v==='issues'){ const l=toCheck(); h=l.slice(0,n).map(({b,i})=>`<div style="margin-bottom:16px">${billCard(b).replace('margin-bottom','')}${i.map((x,j)=>`<div class="warn" style="margin-top:-2px;margin-bottom:6px"><span>${esc(x.t)}</span>${x.fix?`<button data-a="fix" data-id="${b.id}" data-j="${j}">Use ${esc(Object.values(x.fix).map(z=>typeof z==='number'?fnum(z):z)[0])}</button>`:''}<button data-a="okay" data-id="${b.id}" data-j="${j}">It is correct</button></div>`).join('')}</div>`).join('')+(l.length>n?'<button class="btn w" data-m>Show more</button>':'')||nil('No doubtful entries.'); }
     if(v==='missing') h=missing().map(([g,l])=>`<div class="box"><h3>Gutka ${esc(g)}</h3><div class="mis">${l.slice(0,200).map(s=>`<button class="chip" data-a="new" data-g="${esc(g)}" data-s="${s}">${s}</button>`).join('')}${l.length>200?`<span class="note">and ${fnum(l.length-200)} more</span>`:''}</div></div>`).join('')+(missing().length?'<p class="note">Tap a number to enter that bill.</p>':'')||nil('No number is skipped in any gutka.');
+    if(v==='dup') h=dupes().map(l=>`<div class="box"><h3>Bill ${esc(label(l[0]))} · ${l.length} times</h3><div class="in">${l.map(b=>billCard(b)).join('')}<p class="note">Open the wrong one, tap Edit, then Delete.</p></div></div>`).join('')||nil('No bill number is entered twice.');
     if(v==='names') h=similar().slice(0,n).map((x,i)=>`<div class="box"><h3>${{party:'Party',product:'Product',location:'Location'}[x.f]}</h3>${x.g.map((y,j)=>`<button class="li" data-a="merge" data-i="${i}" data-j="${j}"><span>${esc(y.v)}<small>used ${plural(y.n,'time')}</small></span><span class="tag g" style="flex:none">Use this</span></button>`).join('')}<button class="li" data-a="sep" data-i="${i}"><span style="color:var(--mute)">These are different, keep separate</span></button></div>`).join('')||nil('No similar names found.');
     if(v==='bags') h=bagDiff().map(p=>pair(p,()=>`<button class="btn w" data-a="bill" data-id="${p.b.id}">Open bill</button>`)).join('')||nil('Bags are the same everywhere.');
     if(v==='weak') h=weak().map(p=>pair(p,()=>`<div class="two"><button class="btn" data-a="unlink" data-kind="${p.kind}" data-id="${p.r.id}">Not the same</button><button class="btn pri" data-a="confirm" data-kind="${p.kind}" data-id="${p.r.id}">Same vehicle</button></div>`)).join('')||nil('No doubtful matches.');
@@ -528,7 +532,7 @@ function openForm(o){ // o: {t:'bills'|'gaadi'|'aavak', id, bill, g, s}
   const fld=([k,lb,sp,x])=>`${k==='gross'?`<button type="button" class="wt" data-f="wt"><span>Weight and RST</span><span id="wtx">${w?'Hide':'Show'}</span></button>`:''}<div class="f" style="grid-column:span ${sp}" ${x.w?`data-w ${w?'':'hidden'}`:''}><label for="f-${k}" id="l-${k}">${lb}</label>${x.date?'<div class="dt"><button type="button" data-f="day" data-n="-1" aria-label="Previous day">−</button>':''}<input id="f-${k}" data-k="${k}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="${k==='remark'?'done':'next'}" ${x.im?`inputmode="${x.im}"`:''} autocapitalize="${x.cap||'none'}" ${x.ro?'readonly tabindex="-1"':''}>${x.date?'<button type="button" data-f="day" data-n="1" aria-label="Next day">+</button></div>':''}</div>`;
   const l=openLayer(head(title,old?'<button class="act" data-f="del">Delete</button>':'<button class="act" data-f="clear">Clear</button>')+`<div class="lb"><div class="fg">${fs.map(fld).join('')}</div><div id="fw"></div></div><div class="lf"><div class="sug" id="sug"></div><div class="row">${isB?'<button class="btn bad" data-f="cancel">Cancelled</button>':''}<button class="btn" data-f="next">Next</button>${SR?`<button class="btn mic" data-f="mic" aria-label="Speak">${IC.mic}</button>`:''}<button class="btn pri" data-f="save">${old||!isB?'Save':'Save, next bill'}</button></div></div>`,
     {cls:'form',guard:()=>!F.dirty||!(F.old||F.bill||!F.isB)||confirm('Leave without saving the changes?'),done:()=>{ F=null; stopMic(); }});
-  F={o,t,isB,fs,old,bill:o.bill,l,w,dirty:false,iso:null,ref:null,auto:!old&&!o.s,preset:!!o.g};
+  F={o,t,isB,fs,old,bill:o.bill,l,w,dirty:false,iso:null,ref:null,auto:!old&&!o.s,preset:!!o.g,g0:isB&&!old?String(v.gutka??''):null};
   fill(v); if(dr&&Object.entries(dr.v).some(([k,x])=>x&&!['gutka','sno','date','net'].includes(k))&&!D.bills.has(dr.saved)){ for(const [k,x] of Object.entries(dr.v)) if(I(k)) I(k).value=x; F.iso=parseDate(dr.v.date)||null; calc(); toast('Unfinished bill brought back'); }
   const E=l.el; E.addEventListener('input',e=>onIn(e.target)); E.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.dataset.k){ e.preventDefault(); if(commit(e.target.dataset.k)) nextF(e.target.dataset.k); } });
   E.addEventListener('pointerdown',e=>{ if(e.target.dataset&&e.target.dataset.k) F.tapped=e.target.dataset.k; });
@@ -551,7 +555,7 @@ function commit(k,quiet){ const el=I(k), x=FX(k);
   else if(x.num){ const n=parseNum(el.value); if(Number.isNaN(n)||n<0||(k==='sno'&&n!==null&&(!Number.isInteger(n)||n<1))){ el.classList.add('err'); toast('Enter a correct number',{err:1}); return false; } }
   else if(k==='vehicle') el.value=fmtVehicle(el.value); else el.value=el.value.trim();
   if(!quiet&&!F.old&&!F.bill){ if(M.prefill&&(k==='vehicle'||k==='party')){ const h=HIST(); if(k==='vehicle') setPre('party',h.veh[nv(el.value)]); const p=I('party').value.toLowerCase().trim(); if(p){ setPre('product',topOf(h.prod[p])); if(F.isB) setPre('location',topOf(h.loc[p])); } }
-    if(k==='gutka'&&F.auto&&el.value) I('sno').value=nextNo(el.value); }
+    if(k==='gutka'&&F.auto&&el.value) I('sno').value=nextNo(el.value); if(k==='gutka') gutkaDone(el.value); }
   hints(); return true; }
 function nextF(k){ const i=F.fs.findIndex(f=>f[0]===k); for(const [n,,,x] of F.fs.slice(i+1)){ if(x.ro||(x.w&&!F.w)) continue; const el=I(n); el.focus(); el.closest('.f').scrollIntoView({block:'center'}); return; } saveForm(); }
 function values(){ const r={}; for(const [k,,,x] of F.fs){ const s=I(k).value.trim(); r[k]=x.date?F.iso:x.num?parseNum(s):s||null; } return r; }
@@ -575,7 +579,7 @@ async function onF(e){ const b=e.target.closest('[data-f]'); if(!b||!F||F.busy) 
   if(a==='pick'){ const k=b.dataset.k; I(k).value=b.dataset.v; I(k).classList.remove('pre','said'); F.dirty=true; if(commit(k)){ nextF(k); draft(); } return; }
   if(a==='day'){ F.iso=addDay(F.iso||isoOf(new Date()),+b.dataset.n); F.ref=F.iso; I('date').value=show(F.iso); F.dirty=true; lab(); hints(); return; }
   if(a==='wt'){ F.w=!F.w; F.l.el.querySelectorAll('[data-w]').forEach(x=>x.hidden=!F.w); $('#wtx').textContent=F.w?'Hide':'Show'; if(!F.old) write([],{weight:F.w}); return; }
-  if(a==='ng'){ I('gutka').value=b.dataset.g; I('sno').value=nextNo(b.dataset.g); hints(); I('vehicle').focus(); return; }
+  if(a==='ng'){ I('gutka').value=b.dataset.g; I('sno').value=nextNo(b.dataset.g); hints(); I('vehicle').focus(); gutkaDone(b.dataset.g); return; }
   if(a==='clear'){ ls.set(null); const iso=F.iso; fill({gutka:F.isB?I('gutka').value:'',sno:F.isB?I('sno').value:'',date:iso}); F.dirty=false; hints(); I('vehicle').focus(); return; }
   if(a==='pickbill') return pickBill();
   if(a==='del') return delForm(); }
@@ -732,6 +736,13 @@ function spokenValue(k,tok){ const x=FX(k), txt=tok.join(' ').trim(); if(!txt) r
     if(/^[A-Z]{2}\d/.test(v)) return v.replace(/^([A-Z]{2})(\d)(?=[A-Z])/,'$10$2'); return /^\d{3,}$/.test(v)?v:txt; }
   return x.ac?known(k,txt)||txt:txt; }
 
+/* a new gutka is started: offer to sync the finished one */
+async function gutkaDone(g){ const f=F; if(!f||!f.isB||f.old||f.g0===null) return; const prev=f.g0; g=String(g??'').trim(); if(!g||g===prev) return; f.g0=g;
+  const l=byGutka().get(prev); if(!syncOn()||!l||!l.length) return; const miss=(missing().find(m=>m[0]===prev)||[])[1];
+  const a=await ask(`Gutka ${prev} done`,`${plural(l.length,'bill')} entered${miss?`, missing S. no. ${ranges(miss)}`:', no number missing'}.\nSync gutka ${prev} to the Google Sheet now?`,[['Sync now','pri'],['Later']]);
+  if(a===0){ if(!navigator.onLine){ toast('No internet. It will sync when the phone is online.'); return; } toast('Syncing'); await syncNow(); toast(M.sync.err?'Sheet not synced: '+M.sync.err:`Gutka ${prev} is in the sheet`,M.sync.err?{err:1}:{}); }
+  if(F===f) I('vehicle').focus(); }
+
 /* ================================================= Excel reminder */
 async function remind(){ if(syncOn()&&!M.sync.err) return false; const c=M.cnt; const hit=(c.bills&&c.bills%REMIND===0&&c.bills!==remind.b)||(c.regs&&c.regs%REMIND===0&&c.regs!==remind.r); remind.b=c.bills; remind.r=c.regs; if(!hit) return false;
   const a=await ask('Time to download the Excel',`You have entered ${plural(c.bills,'bill')} and ${plural(c.regs,'register entry','register entries')} since the last Excel. The only copy is in this phone.`,[['Download Excel','pri'],['Later']]); if(a===0) await doExport(); return true; }
@@ -855,7 +866,7 @@ document.addEventListener('click',async e=>{ const b=e.target.closest('[data-a]'
 $('#tools').addEventListener('input',e=>{ if(e.target.id==='q'){ S.page==='bills'?S.q=e.target.value:S.rq=e.target.value; S.n=60; S.page==='bills'?pBills():pRegs(); } });
 $('#file').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) doImport(f).catch(err=>console.error(err)); };
 chan&&(chan.onmessage=async()=>{ await loadAll(); if(!F) redraw(); });
-addEventListener('online',()=>syncNow()); document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&syncOn()&&Date.now()-(M.sync.last||0)>60000) syncNow(); });
+addEventListener('online',()=>syncNow()); document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&syncOn()&&Date.now()-(M.sync.last||0)>QUIET_MS) syncNow(); });
 
 /* ================================================= install, updates, start */
 let prompter=null, upd=false, reg=null;
